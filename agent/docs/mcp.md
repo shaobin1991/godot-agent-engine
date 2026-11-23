@@ -1,0 +1,45 @@
+# MCP setup
+
+English | [简体中文](mcp.zh.md)
+
+Use [Coding-Solo/godot-mcp](https://github.com/Coding-Solo/godot-mcp) for general project operations. The exact published version is declared in [package.json](../mcp/package.json), with transitive dependencies and integrity hashes in [package-lock.json](../mcp/package-lock.json). The upstream server is installed as a dependency; its implementation is not copied into the engine module.
+
+## Install and configure
+
+Install Node.js 18 or later with npm, build the matching editor using [Build and usage](../README.md), and run from the repository root:
+
+```powershell
+npm ci --prefix agent/mcp --ignore-scripts
+.venv\Scripts\python.exe agent/tools/verify_external_mcp.py
+```
+
+Copy the entries in [servers.example.json](../mcp/servers.example.json) into your MCP client's configuration and replace every `C:/path/to/godot-agent-engine` prefix with the absolute repository path. Restart or reload the client as required by that client. This repository does not automatically modify global client configuration.
+
+The `godot` entry launches the pinned upstream server with Node. `GODOT_PATH` selects our matching editor executable. The pure native service executable is not a replacement: upstream project tools run GDScript operations and need the editor build.
+
+For manual server startup, set `GODOT_PATH` to the editor's absolute path, then run:
+
+```powershell
+npm start --prefix agent/mcp
+```
+
+MCP uses STDIO; interactive startup alone does not issue tool calls. `verify_external_mcp.py` provides a real MCP client for the integration check.
+
+## Server responsibilities
+
+| Server entry | Responsibility |
+|---|---|
+| `godot` | Upstream project tools, including `get_project_info`, `create_scene`, `add_node`, and `save_scene` |
+| `godot-agent-runtime` | Native extension tools, including `engine_objects`, experiment snapshots, compound operations, and isolated image previews |
+
+The native adapter uses the Python MCP SDK and owns its native service subprocess. Upstream project tools launch their own editor/runtime processes. They do not share native object handles, tasks, or experiment snapshots. Use separate disposable projects for project edits and isolated previews; a preview copy is not a live view of changes made by the other server.
+
+The upstream server writes to the project path supplied in tool arguments. Configure and use it as a trusted local editing tool. It does not inherit the native adapter's preview-copy isolation or object policy.
+
+## Verification and updates
+
+`verify_external_mcp.py` initializes the upstream server through the MCP SDK, checks tool discovery and the custom editor version, inspects a temporary project, creates a scene, adds a node with properties, and saves a copy. Both scenes are then reloaded by the engine to verify their contents. A missing project must be rejected. Temporary project files and reports stay under ignored `agent/artifacts/`.
+
+This checks the exercised project workflow. It does not establish compatibility for all upstream tools, GUI editor automation, or every Godot project. Native extension tests remain in `verify_mcp.py` and the other [verification scripts](validation.md).
+
+To upgrade the dependency, change the exact version, regenerate the lock file with npm, and rerun the integration check before using the new version. Keep `node_modules` out of Git. The upstream server and installed dependencies retain their own license notices.

@@ -1,0 +1,5 @@
+/artifacts/
+/local.json
+/mcp/node_modules/
+**/.godot/
+**/__pycache__/

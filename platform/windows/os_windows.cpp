@@ -2350,6 +2350,12 @@ void OS_Windows::run() {
 		GodotProfileFrameMark;
 		GodotProfileZone("OS_Windows::run");
 		DisplayServer::get_singleton()->process_events(); // get rid of pending events
+		if (main_loop->is_service_loop()) {
+			if (main_loop->process(0.0)) {
+				break;
+			}
+			continue;
+		}
 		if (Main::iteration()) {
 			break;
 		}

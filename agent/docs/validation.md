@@ -1,0 +1,29 @@
+# Validation
+
+English | [简体中文](validation.zh.md)
+
+Run checks from the repository root. See [Build and usage](../README.md) for builds and dependencies, and [baseline.json](../baseline.json) for the source baseline.
+
+## Check coverage
+
+| Area | Entry points | Coverage |
+|---|---|---|
+| Native service | `verify_native.py`, `verify_event_loop.py`, `verify_tasks.py` | Protocol boundaries, lifecycle, event wakeups, ordinary frame execution, task queues, and cancellation |
+| Transport consistency | `verify_stdio.py`, `verify_websocket.py` | STDIO/TCP/WebSocket responses, disconnection, shutdown, and errors |
+| Bindings | `verify_bindings.py` | Actual signatures, allowlist, types, default arguments, and generated output consistency |
+| Upstream MCP integration | `verify_external_mcp.py` | SDK discovery, custom editor selection, scene creation/edit/save/reload, and missing project rejection |
+| Owned objects | `verify_objects.py` | Three transports, strict property codecs, graph invariants, stale/foreign handles, object limit recovery, and shutdown cleanup |
+| Snapshots and MCP | `verify_snapshots.py`, `verify_mcp.py` | Experiment state restoration, tool discovery, strict arguments, and rollback after compound operation failures |
+| Images | `verify_visual.py`, `verify_visual_cases.py` | PNG/MCP data consistency, repeated state, pixel checks, and invalid input |
+| Import | `verify_import.py` | First and unchanged imports, texture outputs, clean exit, and corrupt resource diagnostics |
+| Project previews | `verify_project_preview.py`, `verify_preview_workflow.py` | Independent scenes, pixels/dimensions, source isolation, worker cleanup, freshness, and five refresh failure phases |
+
+All scripts are in `agent/tools/`. All preview checks use the independent repository fixtures and require no external application assets. Generated logs, reports, and images go into the ignored `agent/artifacts/` directory.
+
+`benchmark_minimal.py` times small queries and MCP compound operations. Its results describe that machine and workload; they do not establish real resource import, rendering, or physics performance.
+
+## Reports
+
+Verification scripts write local reports to the ignored `agent/artifacts/` directory. Keep execution logs, image captures, and dated result summaries outside Git. Rerun relevant checks after changing source, build options, or resources.
+
+Actual image checks require a graphical session. Static PNGs do not establish sustained frame performance, and two-node snapshots do not establish complete game rollback.

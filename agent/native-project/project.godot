@@ -1,0 +1,11 @@
+config_version=5
+
+[application]
+config/name="Godot Agent Native Runtime"
+run/main_loop_type="AgentMainLoop"
+
+[physics]
+2d/physics_engine="Dummy"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"

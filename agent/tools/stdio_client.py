@@ -1,0 +1,83 @@
+"""Launch a local native STDIO child; send JSON-RPC without console quoting."""
+
+import json
+import queue
+import subprocess
+import threading
+
+from paths import ensure_native_cache
+from verify_native import DEFAULT_BINARY, ROOT
+
+
+class StdioClient:
+    def __init__(self, label="stdio"):
+        ensure_native_cache()
+        actual = DEFAULT_BINARY.with_name(DEFAULT_BINARY.name.replace(".console.exe", ".exe"))
+        (ROOT / "artifacts").mkdir(exist_ok=True)
+        self.log = (ROOT / f"artifacts/{label}.stderr.log").open("wb")
+        self.process = subprocess.Popen(
+            [
+                str(actual),
+                "--quiet",
+                "--headless",
+                "--path",
+                str(ROOT / "native-project"),
+                "--main-loop",
+                "AgentMainLoop",
+                "--",
+                "--transport",
+                "stdio",
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=self.log,
+        )
+        self.lines = queue.Queue()
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
+
+    def _read(self):
+        for line in self.process.stdout:
+            self.lines.put(line)
+        self.lines.put(None)
+
+    def send(self, value):
+        self.raw((json.dumps(value, ensure_ascii=False) + "\n").encode())
+
+    def raw(self, value):
+        self.process.stdin.write(value)
+        self.process.stdin.flush()
+
+    def read(self, timeout=5):
+        line = self.lines.get(timeout=timeout)
+        assert line is not None, "STDIO process closed without the expected response; inspect stderr log"
+        return json.loads(line)
+
+    def call(self, method, request_id=1, **extra):
+        self.send(dict(jsonrpc="2.0", id=request_id, method=method, **extra))
+        value = self.read()
+        assert value["id"] == request_id and value["jsonrpc"] == "2.0", value
+        return value
+
+    def close(self):
+        if self.process.poll() is None:
+            self.process.kill()
+            self.process.wait(timeout=5)
+        if not self.process.stdin.closed:
+            try:
+                self.process.stdin.close()
+            except BrokenPipeError:
+                pass
+        self.reader.join(timeout=5)
+        self.process.stdout.close()
+        self.log.close()
+
+
+if __name__ == "__main__":
+    client = StdioClient("stdio-example")
+    try:
+        for method in ["engine.info", "engine.capabilities", "server.shutdown"]:
+            print(json.dumps(client.call(method), ensure_ascii=False, indent=2))
+        assert client.process.wait(timeout=5) == 0
+    finally:
+        client.close()

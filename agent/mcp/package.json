@@ -1,0 +1,11 @@
+{
+  "name": "godot-agent-engine-mcp",
+  "private": true,
+  "description": "Pinned upstream Godot MCP server for project editing tools.",
+  "scripts": {
+    "start": "node node_modules/@coding-solo/godot-mcp/build/index.js"
+  },
+  "dependencies": {
+    "@coding-solo/godot-mcp": "0.1.1"
+  }
+}

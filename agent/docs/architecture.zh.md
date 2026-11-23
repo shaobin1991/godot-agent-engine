@@ -1,0 +1,48 @@
+# 实现架构
+
+[English](architecture.md) | 简体中文
+
+## 调用路径
+
+```mermaid
+flowchart LR
+    Client[AI Agent / MCP 客户端] -->|MCP STDIO| MCP[Python MCP 适配器]
+    MCP -->|JSON-RPC STDIO| Native[原生 AgentMainLoop]
+    RPC[RPC 客户端] -->|TCP / STDIO / WebSocket| Native
+    MCP -->|预览请求与 PNG| Visual[OpenGL 工作进程]
+    MCP -->|隔离副本与 CLI 导入| Editor[配套编辑器]
+    Client -->|MCP STDIO| Upstream[Coding-Solo Godot MCP]
+    Upstream -->|通过 CLI 操作工程| Editor
+```
+
+已固定版本的上游 MCP 服务通过独立编辑器进程提供通用工程编辑工具，由工具参数选择目标工程。原生适配器拥有另一服务进程和隔离预览副本，两套服务不共享对象句柄或活动工程模型，见 [MCP 接入](mcp.zh.md)。
+
+模型与工具选择由外部宿主负责。Python 适配器将工具调用转成引擎请求，管理子进程和预览副本，并将结构化状态或 PNG 返回给 MCP 客户端。
+
+## 原生服务与线程边界
+
+[AgentMainLoop](../../modules/agent_runtime/agent_main_loop.cpp) 由 `--main-loop AgentMainLoop` 显式选择。Windows 运行入口通过 MainLoop 的服务标记选择等待与分派路径；普通 SceneTree 继续使用原来的帧循环。
+
+TCP、STDIO 和 WebSocket 共用 [agent_rpc.cpp](../../modules/agent_runtime/agent_rpc.cpp) 的协议校验与分派。引擎调用在主线程执行；单独的任务线程目前处理可取消的诊断任务。工作线程与请求处理并行，长诊断任务不会阻塞其他客户端的查询。当前只有一个工作线程，队列内任务依次执行，最多容纳 8 个待执行任务和 32 条保留记录。任务接口支持提交、状态查询、统计、协作取消和释放；输入大小也有限制。任务完成与关闭会唤醒服务。该工作线程不执行 SceneTree、资源或渲染调用。
+
+## 受控绑定
+
+[白名单](../api/allowlist.json) 声明允许暴露的单例方法。运行程序通过 `api.metadata` 导出实际 ClassDB 签名；[生成器](../tools/generate_bindings.py) 检查参数、类型和默认值，生成接口描述与编译包装。更换引擎版本或白名单后，需要重新导出并构建。
+
+生成绑定覆盖白名单中的只读单例调用。另一套[受控对象 API](objects.zh.md) 位于 [agent_objects.cpp](../../modules/agent_runtime/agent_objects.cpp)，在主线程管理独立的 Node/Node2D 图结构，使用明确的类与属性策略约束修改。不透明句柄映射到 ObjectID，每次调用通过 ObjectDB 解析；随机命名空间拒绝其他进程的句柄，释放子树时先使后代句柄失效，再删除节点。服务最多拥有 64 个节点，正常关闭时清理。接口不开放任意反射调用或活动工程访问。
+
+MCP 适配器使用 MCP SDK，通过一个 `engine_objects` 工具转发原生对象操作；原生策略和生命周期独立于 MCP。
+
+## 实验状态与回滚
+
+[agent_snapshots.cpp](../../modules/agent_runtime/agent_snapshots.cpp) 将隔离的两节点实验状态保存为 PackedScene。MCP 的组合操作先创建快照，执行修改，在失败时恢复并释放快照。范围限于该实验状态，不包括活动游戏、GPU、物理或外部文件。
+
+## 离屏渲染与资源副本
+
+[visual_client.py](../tools/visual_client.py) 管理固定 UI 的 OpenGL 工作进程，检查请求状态、修订号、PNG 格式与摘要。服务程序和视觉程序使用独立构建。两种预览工作进程均关闭自动渲染循环，收到请求后调用 `RenderingServer.force_draw(false)`。固定 UI 使用设为 `UPDATE_ONCE` 的 SubViewport，读取纹理并编码为 PNG；项目预览读取根视口纹理。窗口置于可见桌面之外且不抢焦点，OpenGL 仍需图形会话。图像返回不依赖截图文件中转。
+
+[project_visual_client.py](../tools/project_visual_client.py) 与 [prepare_project_preview.py](../tools/prepare_project_preview.py) 管理一份已配置的工程副本，默认源为独立的[预览测试工程](../preview-project/)。源文件摘要用于识别新鲜度，候选副本通过能力检查、配套编辑器导入及场景渲染后才替换发布副本。失败时保留旧副本，实际渲染使用可丢弃副本，避免运行缓存修改发布资源。
+
+[scene_preview.gd](../visual-project/scene_preview.gd) 实例化指定 PackedScene，禁用其处理，等待布局通知后读取视口纹理，不包含应用专用的状态构造。场景初始化仍可能执行工程代码，因此接口只面向可信本机工程。
+
+导入使用 `--import`，检查退出、错误和扫描中断。固定服务/UI 工程没有全局脚本类，可初始化空类缓存；已配置的工程副本仍需编辑器导入。无纹理场景也可预览；[导入验证](validation.zh.md) 另外使用小型资源测试工程检查纹理产物。

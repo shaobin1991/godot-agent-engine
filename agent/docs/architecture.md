@@ -1,0 +1,48 @@
+# Architecture
+
+English | [简体中文](architecture.zh.md)
+
+## Call paths
+
+```mermaid
+flowchart LR
+    Client[AI agent / MCP client] -->|MCP STDIO| MCP[Python MCP adapter]
+    MCP -->|JSON-RPC STDIO| Native[Native AgentMainLoop]
+    RPC[RPC client] -->|TCP / STDIO / WebSocket| Native
+    MCP -->|Preview requests and PNG| Visual[OpenGL worker]
+    MCP -->|Isolated copies and CLI import| Editor[Matching editor]
+    Client -->|MCP STDIO| Upstream[Coding-Solo Godot MCP]
+    Upstream -->|Project operations through CLI| Editor
+```
+
+The pinned upstream MCP server supplies general project editing tools through separate editor processes. Its target project is selected by tool arguments. The native adapter owns a different service process and isolated preview copies; the two servers do not share object handles or a live project model. See [MCP setup](mcp.md).
+
+The external host handles model execution and tool selection. The Python adapter turns tool calls into engine requests, manages subprocesses and preview copies, and returns structured state or PNG data to the MCP client.
+
+## Native service and thread boundaries
+
+[AgentMainLoop](../../modules/agent_runtime/agent_main_loop.cpp) is selected explicitly with `--main-loop AgentMainLoop`. The Windows entry point uses MainLoop's service flag to select the wait-and-dispatch path. Ordinary SceneTree execution keeps its existing frame loop.
+
+TCP, STDIO, and WebSocket share protocol validation and dispatch in [agent_rpc.cpp](../../modules/agent_runtime/agent_rpc.cpp). Engine calls run on the main thread. A separate task thread currently handles cancellable diagnostic tasks. The worker runs concurrently with request handling, so a long diagnostic task does not block queries from other clients. There is currently one worker: queued tasks execute sequentially, with up to eight pending tasks and 32 retained records. Task APIs support submission, status queries, statistics, cooperative cancellation, and release. Input sizes are bounded. Task completion and shutdown wake the service. SceneTree, resource, and rendering calls are not executed by this worker.
+
+## Controlled bindings
+
+The [allowlist](../api/allowlist.json) declares the singleton methods exposed to callers. The executable exports actual ClassDB signatures through `api.metadata`. The [generator](../tools/generate_bindings.py) checks arguments, types, and defaults, then generates API descriptions and compiled wrappers. Export metadata again and rebuild when changing the engine version or allowlist.
+
+Generated bindings cover allowlisted read-only singleton calls. The separate [owned object API](objects.md) in [agent_objects.cpp](../../modules/agent_runtime/agent_objects.cpp) manages detached Node/Node2D graphs on the main thread. An explicit class/property policy bounds mutation. Opaque handles map to ObjectIDs and are resolved through ObjectDB on every call. A random namespace rejects handles from other processes; subtree release invalidates descendant handles before deletion. The service caps ownership at 64 nodes and clears them on normal shutdown. Arbitrary reflection calls and live project access are not exposed.
+
+The MCP adapter uses the MCP SDK and forwards native object operations through one `engine_objects` tool. Native policy and lifecycle remain independent of MCP.
+
+## Experiment state and rollback
+
+[agent_snapshots.cpp](../../modules/agent_runtime/agent_snapshots.cpp) saves isolated two-node experiment state as a PackedScene. MCP compound operations create a snapshot before applying changes, then restore state on failure and release the snapshot. This covers only the experiment state, excluding active games, GPU state, physics, and external files.
+
+## Off-screen rendering and resource copies
+
+[visual_client.py](../tools/visual_client.py) manages the fixed UI OpenGL worker and checks request state, revisions, PNG format, and digests. The service and visual executables use separate builds. Both preview workers disable the automatic render loop and call `RenderingServer.force_draw(false)` on request. The fixed UI uses a SubViewport with `UPDATE_ONCE`, then reads its texture and encodes PNG data. Project previews read the root viewport texture. Windows are positioned outside the visible desktop and do not take focus; OpenGL still requires a graphical session. Returning an image does not require an intermediate screenshot file.
+
+[project_visual_client.py](../tools/project_visual_client.py) and [prepare_project_preview.py](../tools/prepare_project_preview.py) manage one configured project copy. The default source is the independent [preview fixture](../preview-project/). Source file digests track freshness. A candidate must pass capability checks, matching editor import, and scene rendering before replacing the published copy. Failures preserve the previous copy. Actual rendering uses disposable copies so runtime caches cannot alter published resources.
+
+[scene_preview.gd](../visual-project/scene_preview.gd) instantiates a requested PackedScene, disables its processing, waits for layout notifications, and reads the viewport texture. It contains no application-specific state construction. Scene initialization can execute project code; this is a trusted local interface.
+
+Import uses `--import` and checks exit status, errors, and interrupted scans. Fixed service/UI fixtures have no global script classes and may initialize an empty class cache. Configured project copies still go through editor import. Texture-free scenes are supported; [import verification](validation.md) separately checks texture outputs on a tiny resource fixture.

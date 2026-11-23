@@ -1,0 +1,45 @@
+# MCP 接入
+
+[English](mcp.md) | 简体中文
+
+通用工程操作使用 [Coding-Solo/godot-mcp](https://github.com/Coding-Solo/godot-mcp)。精确发布版本声明在 [package.json](../mcp/package.json)，传递依赖及完整性摘要记录在 [package-lock.json](../mcp/package-lock.json)。上游服务作为依赖安装，实现代码不复制进引擎模块。
+
+## 安装与配置
+
+安装包含 npm 的 Node.js 18 或更高版本，按[构建与使用](../README.zh.md)构建配套编辑器，再从仓库根目录执行：
+
+```powershell
+npm ci --prefix agent/mcp --ignore-scripts
+.venv\Scripts\python.exe agent/tools/verify_external_mcp.py
+```
+
+将 [servers.example.json](../mcp/servers.example.json) 的条目复制到 MCP 客户端配置，把每处 `C:/path/to/godot-agent-engine` 替换为仓库绝对路径，再按客户端要求重启或重新加载。本仓库不会自动修改全局客户端配置。
+
+`godot` 条目通过 Node 启动已固定版本的上游服务，`GODOT_PATH` 指向我们的配套编辑器。纯原生服务程序不能代替它：上游工程工具执行 GDScript 操作，需要编辑器构建。
+
+如需手动启动服务，先将 `GODOT_PATH` 设为编辑器绝对路径，再运行：
+
+```powershell
+npm start --prefix agent/mcp
+```
+
+MCP 使用 STDIO，仅在终端启动不会发出工具调用。`verify_external_mcp.py` 提供真实 MCP 客户端进行集成检查。
+
+## 服务职责
+
+| 服务条目 | 职责 |
+|---|---|
+| `godot` | 上游工程工具，包括 `get_project_info`、`create_scene`、`add_node` 和 `save_scene` |
+| `godot-agent-runtime` | 原生扩展工具，包括 `engine_objects`、实验快照、组合操作及隔离图像预览 |
+
+原生适配器使用 Python MCP SDK，负责自己启动的原生服务子进程。上游工程工具启动各自的编辑器/运行进程，不共享原生对象句柄、任务或实验快照。工程编辑与隔离预览使用不同的可丢弃工程副本；预览副本不会实时反映另一服务的修改。
+
+上游服务会写入工具参数指定的工程路径，应作为可信本机编辑工具配置和使用。它不继承原生适配器的预览副本隔离或对象策略。
+
+## 验证与升级
+
+`verify_external_mcp.py` 通过 MCP SDK 初始化上游服务，检查工具发现及定制编辑器版本，查询临时工程、创建场景、添加带属性节点并另存副本，再由引擎重新加载两个场景以核对内容。不存在的工程必须被拒绝。临时工程及报告均位于已忽略的 `agent/artifacts/`。
+
+此检查只覆盖实际调用的工程流程，不代表全部上游工具、编辑器图形自动化或任意 Godot 工程均已兼容。原生扩展继续通过 `verify_mcp.py` 及其他[验证脚本](validation.zh.md)检查。
+
+升级依赖时修改精确版本，用 npm 重新生成锁文件，并在使用新版本前重跑集成检查。`node_modules` 不进入 Git。上游服务及安装的依赖保留各自许可证声明。

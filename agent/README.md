@@ -1,0 +1,99 @@
+# Build and usage
+
+English | [简体中文](README.zh.md)
+
+See the [root README](../README.md) for capabilities and [baseline.json](baseline.json) for the upstream version and commit. Run all commands below from the repository root.
+
+## Requirements and build
+
+Building requires Windows x64, the Visual Studio 2022 C++ toolchain, and Windows SDK. Use a dedicated virtual environment for Python tools:
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r agent/requirements-agent-lock.txt
+.venv\Scripts\python.exe agent/tools/build_native.py --bootstrap-bindings
+.venv\Scripts\python.exe agent/tools/generate_bindings.py --from-runtime
+.venv\Scripts\python.exe agent/tools/build_native.py
+```
+
+The first build exports ClassDB metadata from the target engine, generates allowlisted wrappers, and then rebuilds. Generate signatures from the engine version you are actually using.
+
+## Verification and MCP
+
+```powershell
+.venv\Scripts\python.exe agent/tools/verify_native.py
+.venv\Scripts\python.exe agent/tools/verify_event_loop.py
+.venv\Scripts\python.exe agent/tools/verify_tasks.py
+.venv\Scripts\python.exe agent/tools/verify_stdio.py
+.venv\Scripts\python.exe agent/tools/verify_websocket.py
+.venv\Scripts\python.exe agent/tools/verify_bindings.py
+.venv\Scripts\python.exe agent/tools/verify_objects.py
+.venv\Scripts\python.exe agent/tools/verify_snapshots.py
+.venv\Scripts\python.exe agent/tools/verify_mcp.py
+```
+
+General project operations use the pinned Coding-Solo/godot-mcp dependency. See [MCP setup](docs/mcp.md) for installation, client configuration, and the integration check. Native extensions use `agent/tools/mcp_server.py`, launched with the repository virtual environment's Python over STDIO. This thin adapter owns its native subprocess and shuts it down on exit.
+
+For manual TCP calls, start the service in one terminal:
+
+```powershell
+bin\godot.windows.template_debug.x86_64.agent.console.exe --headless --path agent/native-project --main-loop AgentMainLoop -- --transport tcp --port 9876
+```
+
+Query it and shut it down cleanly from another terminal:
+
+```powershell
+.venv\Scripts\python.exe agent/tools/rpc_client.py --method engine.info
+.venv\Scripts\python.exe agent/tools/rpc_client.py --method object.describe
+.venv\Scripts\python.exe agent/tools/rpc_client.py --method godot.class_exists --params-file agent/examples/godot-class.json
+.venv\Scripts\python.exe agent/tools/rpc_client.py --method godot.format_unix_time --params-file agent/examples/godot-epoch.json
+.venv\Scripts\python.exe agent/tools/rpc_client.py --method server.shutdown
+```
+
+Build the visual executable and matching importer separately:
+
+```powershell
+.venv\Scripts\python.exe agent/tools/build_visual.py
+.venv\Scripts\python.exe agent/tools/build_visual.py --editor
+.venv\Scripts\python.exe agent/tools/verify_import.py
+.venv\Scripts\python.exe agent/tools/verify_visual.py
+.venv\Scripts\python.exe agent/tools/verify_visual_cases.py
+```
+
+Executables use fixed paths under the repository's `bin/`, with `.agent.exe` and `.agent_visual.exe` suffixes. The native service supports headless operation. Image previews require a Windows graphical session; an off-screen window still requires a graphical environment.
+
+## Owned objects
+
+The native `object.*` API creates detached Node/Node2D graphs, validates property writes, manages parent/child relationships, and releases subtrees. See [Owned objects](docs/objects.md) for parameters, codecs, errors, and examples. MCP clients use the thin `engine_objects` tool; it delegates execution and validation to the same native API. This does not edit a live project.
+
+## Background tasks and off-screen rendering
+
+The RPC methods `tasks.submit`, `tasks.get`, `tasks.stats`, `tasks.cancel`, and `tasks.release` manage asynchronous diagnostic tasks. Use `agent/examples/tasks-delay.json` with `tasks.submit` and the returned task ID with the lifecycle methods. The worker runs concurrently with client queries; it executes queued diagnostic tasks one at a time, with eight pending slots and 32 retained records. Release completed task records to reclaim capacity.
+
+Preview workers render into viewport textures on demand and return PNG data through pipes. They disable automatic rendering and place their windows outside the visible desktop without taking focus. This off-screen path still requires a Windows OpenGL graphical session.
+
+## Project scene previews
+
+The independent `agent/preview-project/` fixture is the default preview source. No external application is required. Prepare and verify isolated scene previews:
+
+```powershell
+.venv\Scripts\python.exe agent/tools/prepare_project_preview.py --import-with-editor
+.venv\Scripts\python.exe agent/tools/verify_project_preview.py
+.venv\Scripts\python.exe agent/tools/verify_preview_workflow.py
+```
+
+MCP clients first call `project_preview_refresh`, then `project_preview` with a `res://` scene path and integer dimensions (width 64..1920, height 64..1080). Use `project_preview_status` for freshness and `project_preview_close` to release the worker. Captures are static: trusted scene initialization runs, then scene processing is disabled.
+
+To preview another trusted project, configure the ignored `agent/local.json`:
+
+```json
+{"preview_project": "C:/path/to/YourProject", "preview_scene": "res://scenes/main.tscn"}
+```
+
+Relative project paths resolve from the engine repository root. `GODOT_AGENT_CONFIG` can select a different local JSON configuration. Refresh after changing the configured source or default scene. The preview regression scripts explicitly select the repository fixture configuration and do not depend on local application assets.
+
+The matching editor imports a candidate copy using `--import`; exit status, errors, interrupted scans, and scene rendering are checked before publication. A project without textures is valid. Failed refreshes preserve the previous published copy. Runtime caches live in a disposable copy. Original project files, import caches, and saves are not the intended write targets; project scripts remain trusted code rather than sandboxed code.
+
+Keep `agent/artifacts/`, `.venv/`, `bin/`, and import caches out of Git. See [Architecture](docs/architecture.md) for call paths and component responsibilities, and [Validation](docs/validation.md) for check coverage.
+
+This independently maintained project is based on Godot and is not affiliated with the Godot Foundation. Upstream licenses and copyright notices are preserved. See [LICENSE](LICENSE) for the original agent layer license.

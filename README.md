@@ -1,76 +1,50 @@
-# Godot Engine
+# Godot Agent Engine
 
-<p align="center">
-  <a href="https://godotengine.org">
-    <img src="misc/logo/logo_outlined.svg" width="400" alt="Godot Engine logo">
-  </a>
-</p>
+English | [简体中文](README.zh.md)
 
-## 2D and 3D cross-platform game engine
+An experimental Godot fork for coding agents. Structured calls, controlled execution, and visual feedback let agents query the engine, change isolated experiment state, inspect results, and handle failures. The external agent host provides model planning and conversation; this project provides engine execution and feedback.
 
-**[Godot Engine](https://godotengine.org) is a feature-packed, cross-platform
-game engine to create 2D and 3D games from a unified interface.** It provides a
-comprehensive set of [common tools](https://godotengine.org/features), so that
-users can focus on making games without having to reinvent the wheel. Games can
-be exported with one click to a number of platforms, including the major desktop
-platforms (Linux, macOS, Windows), mobile platforms (Android, iOS), as well as
-Web-based platforms and [consoles](https://godotengine.org/consoles).
+## Implemented AI / agent capabilities
 
-## Free, open source and community-driven
+| Capability | Current implementation |
+|---|---|
+| Engine service | A native C++ `AgentMainLoop` starts a persistent headless service from the CLI. It waits for events when idle and wakes on requests or task completion. Diagnostic tasks support a bounded queue, status queries, and cooperative cancellation. |
+| Background tasks and concurrent queries | Submit asynchronous diagnostic tasks while the service continues handling queries from other clients. Tasks have IDs, status queries, cancellation, and release; the current single worker supports eight pending tasks and 32 retained records. |
+| Unified remote calls | TCP, STDIO, and WebSocket share JSON-RPC validation and dispatch, with request IDs, batches, notifications, and explicit error responses. |
+| Controlled engine API | Metadata is exported from the actual ClassDB. An allowlist drives API descriptions and generated C++ wrappers, with type, default argument, and method signature checks. |
+| Owned object operations | Create detached `Node`/`Node2D` instances, inspect and edit allowlisted properties, manage parent/child relationships, and release subtrees. Process-local handles reject stale or foreign references; errors identify the failed operation. |
+| MCP integration | Coding-Solo/godot-mcp supplies general project tools. A thin Python MCP adapter exposes native engine queries, owned objects, experiment snapshots, compound operations, and isolated previews. |
+| Experiment snapshots and rollback | PackedScene saves and restores an isolated two-node experiment. Failed compound operations restore state and release the snapshot. |
+| On-demand off-screen rendering | A separate OpenGL worker renders fixed UI or 2D project scenes from isolated copies into a viewport texture without presenting the result on screen. Automatic rendering is disabled; requests explicitly trigger drawing. The same MCP response returns PNG data and state, with image digest verification. |
+| Preview copy management | Build capabilities and source freshness are checked before importing and running isolated copies. Full refresh validates a candidate before publication and restores the previous copy on failure. Runtime caches are separate from published copies. |
 
-Godot is completely free and open source under the very permissive [MIT license](https://godotengine.org/license).
-No strings attached, no royalties, nothing. The users' games are theirs, down
-to the last line of engine code. Godot's development is fully independent and
-community-driven, empowering users to help shape their engine to match their
-expectations. It is supported by the [Godot Foundation](https://godot.foundation/)
-not-for-profit.
+Engine calls in the native service run on the main thread. The diagnostic worker runs concurrently with request handling; queued tasks execute one at a time. Visual rendering uses a separate worker process.
 
-Before being open sourced in [February 2014](https://github.com/godotengine/godot/commit/0b806ee0fc9097fa7bda7ac0109191c9c5e0a1ac),
-Godot had been developed by [Juan Linietsky](https://github.com/reduz) and
-[Ariel Manzur](https://github.com/punto-) for several years as an in-house
-engine, used to publish several work-for-hire titles.
+## Usage
 
-![Screenshot of a 3D scene in the Godot Engine editor](https://raw.githubusercontent.com/godotengine/godot-design/master/screenshots/editor_tps_demo_1920x1080.jpg)
+The agent extensions currently target Windows x64. Building requires the Visual Studio C++ toolchain, Windows SDK, and Python. See **[Build and usage](agent/README.md)** for commands, native service calls, MCP setup, and image previews.
 
-## Getting the engine
+The upstream baseline is recorded in [agent/baseline.json](agent/baseline.json). Rebuild and run regression checks when upgrading it.
 
-### Binary downloads
+## Implementation
 
-Official binaries for the Godot editor and the export templates can be found
-[on the Godot website](https://godotengine.org/download).
+- [modules/agent_runtime/](modules/agent_runtime/): native service, transports, allowlisted bindings, tasks, and experiment snapshots.
+- [agent/tools/](agent/tools/): builds, code generation, RPC clients, MCP adapter, and verification scripts.
+- [agent/visual-project/](agent/visual-project/): capability probes and image workers.
+- [agent/preview-project/](agent/preview-project/): independent scene fixture for preview and refresh checks.
+- [MCP setup](agent/docs/mcp.md): pinned upstream project tools and native extension configuration.
+- [Owned object API](agent/docs/objects.md): methods, property types, ownership, lifecycle, and errors.
+- [Architecture](agent/docs/architecture.md): call paths, thread and process boundaries, and state and resource flow.
+- [Validation](agent/docs/validation.md): regression commands and check coverage.
 
-### Compiling from source
+## Current scope
 
-[See the official docs](https://docs.godotengine.org/en/latest/engine_details/development/compiling)
-for compilation instructions for every supported platform.
+Generated ClassDB bindings cover allowlisted read-only singleton calls. The separate owned object API supports detached Node/Node2D graphs and selected properties. Snapshots still cover only the two-node experiment, excluding owned object graphs and complete game state. The fixed UI can be verified independently.
 
-## Community and contributing
+Off-screen rendering currently uses OpenGL with a window positioned outside the visible desktop and requires a Windows graphical session. Native live-project editing, general resource transactions, physics stepping, full scene restoration, and a model planner are not currently provided. Project previews instantiate trusted scenes and disable their processing; they do not provide simulation or application-specific state construction.
 
-Godot is not only an engine but an ever-growing community of users and engine
-developers. The main community channels are listed [on the homepage](https://godotengine.org/community).
+## Upstream and licensing
 
-The best way to get in touch with the core engine developers is to join the
-[Godot Contributors Chat](https://chat.godotengine.org).
+This project is based on [Godot Engine](https://github.com/godotengine/godot), preserving its source history, [license](LICENSE.txt), and [copyright notices](COPYRIGHT.txt). See the [official documentation](https://docs.godotengine.org/) for general Godot features. The original agent layer license is in [agent/LICENSE](agent/LICENSE).
 
-To get started contributing to the project, see the [contributing guide](CONTRIBUTING.md).
-This document also includes guidelines for reporting bugs.
-
-## Documentation and demos
-
-The official documentation is hosted on [Read the Docs](https://docs.godotengine.org).
-It is maintained by the Godot community in its own [GitHub repository](https://github.com/godotengine/godot-docs).
-
-The [class reference](https://docs.godotengine.org/en/latest/classes/)
-is also accessible from the Godot editor.
-
-We also maintain official demos in their own [GitHub repository](https://github.com/godotengine/godot-demo-projects)
-as well as a list of [awesome Godot community resources](https://github.com/godotengine/awesome-godot).
-
-There are also a number of other
-[learning resources](https://docs.godotengine.org/en/latest/community/tutorials.html)
-provided by the community, such as text and video tutorials, demos, etc.
-Consult the [community channels](https://godotengine.org/community)
-for more information.
-
-[![Code Triagers Badge](https://www.codetriage.com/godotengine/godot/badges/users.svg)](https://www.codetriage.com/godotengine/godot)
-[![Translate on Weblate](https://hosted.weblate.org/widgets/godot-engine/-/godot/svg-badge.svg)](https://hosted.weblate.org/engage/godot-engine/?utm_source=widget)
+This project is independently maintained and is not affiliated with the Godot Foundation.

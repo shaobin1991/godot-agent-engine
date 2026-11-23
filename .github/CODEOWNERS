@@ -292,3 +292,11 @@
 *.py                                          @godotengine/buildsystem
 SConstruct                                    @godotengine/buildsystem
 SCsub                                         @godotengine/buildsystem
+
+# Agent engine
+
+/agent/                                       @shaobin1991
+/modules/agent_runtime/                       @shaobin1991
+/AGENTS.md                                    @shaobin1991
+/README.md                                    @shaobin1991
+/README.zh.md                                 @shaobin1991

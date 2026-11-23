@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "methods": [
+    {"rpc": "godot.class_exists", "singleton": "ClassDB", "class": "ClassDB", "method": "class_exists"},
+    {"rpc": "godot.engine_version", "singleton": "Engine", "class": "Engine", "method": "get_version_info"},
+    {"rpc": "godot.format_unix_time", "singleton": "Time", "class": "Time", "method": "get_datetime_string_from_unix_time"},
+    {"rpc": "godot.physics_rate", "singleton": "Engine", "class": "Engine", "method": "get_physics_ticks_per_second"},
+    {"rpc": "godot.time_scale", "singleton": "Engine", "class": "Engine", "method": "get_time_scale"}
+  ]
+}

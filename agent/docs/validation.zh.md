@@ -1,0 +1,29 @@
+# 验证
+
+[English](validation.md) | 简体中文
+
+检查命令在仓库根目录执行，构建和依赖安装见[使用说明](../README.zh.md)。当前源码基线见 [baseline.json](../baseline.json)。
+
+## 检查范围
+
+| 检查 | 入口 | 验证内容 |
+|---|---|---|
+| 原生服务 | `verify_native.py`、`verify_event_loop.py`、`verify_tasks.py` | 协议边界、生命周期、事件唤醒、正常帧路径、任务队列与取消 |
+| 传输一致性 | `verify_stdio.py`、`verify_websocket.py` | STDIO/TCP/WebSocket 响应、断连、关闭与错误处理 |
+| 绑定 | `verify_bindings.py` | 实际签名、白名单、类型、默认参数及生成结果一致性 |
+| 上游 MCP 集成 | `verify_external_mcp.py` | SDK 工具发现、定制编辑器选择、场景创建/编辑/保存/重载及不存在工程的拒绝 |
+| 受控对象 | `verify_objects.py` | 三种传输、严格属性类型、图结构约束、失效/外部句柄、对象上限恢复与关闭清理 |
+| 快照与 MCP | `verify_snapshots.py`、`verify_mcp.py` | 实验状态恢复、工具发现、严格参数及组合失败回滚 |
+| 图像 | `verify_visual.py`、`verify_visual_cases.py` | PNG 与 MCP 数据一致、重复状态、像素检查及非法输入 |
+| 导入 | `verify_import.py` | 首次/无变更导入、纹理产物、正常退出及损坏资源诊断 |
+| 工程预览 | `verify_project_preview.py`、`verify_preview_workflow.py` | 独立场景、像素/尺寸、源工程保护、进程清理、新鲜度及五种刷新失败恢复 |
+
+脚本均位于 `agent/tools/`。预览检查均使用仓库中的独立测试工程，不需要任何外部应用资源。检查产生的日志、报告和图像保存在忽略的 `agent/artifacts/`。
+
+`benchmark_minimal.py` 提供小规模查询与 MCP 组合操作计时。运行结果只代表该机器和负载，不能据此推断真实资源导入、渲染或物理性能。
+
+## 运行报告
+
+验证脚本将本地报告写入已忽略的 `agent/artifacts/`。执行日志、截图和按日期记录的结果摘要均不进入 Git。源码、构建选项或资源变化后，应重新运行对应检查。
+
+实际图像检查需要图形会话；静态 PNG 不证明持续帧性能，两节点快照也不证明完整游戏回滚。

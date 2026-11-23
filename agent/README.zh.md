@@ -1,0 +1,99 @@
+# 构建与使用
+
+[English](README.md) | 简体中文
+
+项目能力概览见[根 README](../README.zh.md)，当前上游版本和提交见 [baseline.json](baseline.json)。以下命令均在仓库根目录执行。
+
+## 环境与构建
+
+以下命令在仓库根目录执行，需要 Windows x64、Visual Studio 2022 C++ 工具链和 Windows SDK。Python 工具使用独立虚拟环境：
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r agent/requirements-agent-lock.txt
+.venv\Scripts\python.exe agent/tools/build_native.py --bootstrap-bindings
+.venv\Scripts\python.exe agent/tools/generate_bindings.py --from-runtime
+.venv\Scripts\python.exe agent/tools/build_native.py
+```
+
+首次构建先导出目标引擎实际的 ClassDB 元数据，再生成白名单包装并重新编译。不要用其他引擎版本生成的签名冒充本版本接口。
+
+## 验证与 MCP
+
+```powershell
+.venv\Scripts\python.exe agent/tools/verify_native.py
+.venv\Scripts\python.exe agent/tools/verify_event_loop.py
+.venv\Scripts\python.exe agent/tools/verify_tasks.py
+.venv\Scripts\python.exe agent/tools/verify_stdio.py
+.venv\Scripts\python.exe agent/tools/verify_websocket.py
+.venv\Scripts\python.exe agent/tools/verify_bindings.py
+.venv\Scripts\python.exe agent/tools/verify_objects.py
+.venv\Scripts\python.exe agent/tools/verify_snapshots.py
+.venv\Scripts\python.exe agent/tools/verify_mcp.py
+```
+
+通用工程操作使用已固定版本的 Coding-Solo/godot-mcp 依赖，安装、客户端配置和集成检查见 [MCP 接入](docs/mcp.zh.md)。原生扩展使用仓库虚拟环境的 Python 通过 STDIO 启动 `agent/tools/mcp_server.py`，该薄适配器负责自己启动的原生子进程，并在退出时关闭它。
+
+手动使用 TCP 时，先在一个终端启动服务：
+
+```powershell
+bin\godot.windows.template_debug.x86_64.agent.console.exe --headless --path agent/native-project --main-loop AgentMainLoop -- --transport tcp --port 9876
+```
+
+在另一个终端查询并正常关闭：
+
+```powershell
+.venv\Scripts\python.exe agent/tools/rpc_client.py --method engine.info
+.venv\Scripts\python.exe agent/tools/rpc_client.py --method object.describe
+.venv\Scripts\python.exe agent/tools/rpc_client.py --method godot.class_exists --params-file agent/examples/godot-class.json
+.venv\Scripts\python.exe agent/tools/rpc_client.py --method godot.format_unix_time --params-file agent/examples/godot-epoch.json
+.venv\Scripts\python.exe agent/tools/rpc_client.py --method server.shutdown
+```
+
+视觉程序和配套导入器分别构建：
+
+```powershell
+.venv\Scripts\python.exe agent/tools/build_visual.py
+.venv\Scripts\python.exe agent/tools/build_visual.py --editor
+.venv\Scripts\python.exe agent/tools/verify_import.py
+.venv\Scripts\python.exe agent/tools/verify_visual.py
+.venv\Scripts\python.exe agent/tools/verify_visual_cases.py
+```
+
+可执行文件固定在仓库 `bin/` 下，后缀分别为 `.agent.exe`、`.agent_visual.exe`。原生服务支持 headless；图像预览需要 Windows 图形会话，屏幕外窗口不代表真正无窗口 GPU 渲染。
+
+## 受控对象
+
+原生 `object.*` API 可创建独立的 Node/Node2D 图结构，校验属性写入、管理父子关系并释放子树。参数、类型编码、错误与示例见[受控对象](docs/objects.zh.md)。MCP 客户端使用薄工具 `engine_objects`，执行和校验仍交给同一套原生 API。该接口不编辑活动工程。
+
+## 后台任务与离屏渲染
+
+RPC 方法 `tasks.submit`、`tasks.get`、`tasks.stats`、`tasks.cancel` 和 `tasks.release` 用于管理异步诊断任务。提交时可使用 `agent/examples/tasks-delay.json`，后续通过返回的任务 ID 查询、取消或释放。工作线程与客户端查询并行，队列内诊断任务逐个执行，最多 8 个待执行任务和 32 条保留记录；任务完成后释放记录以回收容量。
+
+预览工作进程按需将画面渲染到视口纹理，通过管道返回 PNG。自动渲染已关闭，窗口置于可见桌面之外且不抢焦点。该离屏路径仍需要 Windows OpenGL 图形会话。
+
+## 工程场景预览
+
+默认使用独立的 `agent/preview-project/` 测试工程，不需要任何外部应用。准备并验证隔离场景预览：
+
+```powershell
+.venv\Scripts\python.exe agent/tools/prepare_project_preview.py --import-with-editor
+.venv\Scripts\python.exe agent/tools/verify_project_preview.py
+.venv\Scripts\python.exe agent/tools/verify_preview_workflow.py
+```
+
+MCP 客户端先调用 `project_preview_refresh`，再调用 `project_preview`，传入 `res://` 场景路径及整数尺寸（宽度 64..1920，高度 64..1080）。通过 `project_preview_status` 查询新鲜度，通过 `project_preview_close` 释放工作进程。截图为静态结果：执行可信场景初始化后禁用场景处理。
+
+如需预览另一个可信工程，在已忽略的 `agent/local.json` 中配置：
+
+```json
+{"preview_project": "C:/path/to/YourProject", "preview_scene": "res://scenes/main.tscn"}
+```
+
+相对工程路径以引擎仓库根目录为基准，也可通过 `GODOT_AGENT_CONFIG` 选择另一份本地 JSON 配置。更换源工程或默认场景后需刷新。预览回归脚本显式选用仓库测试工程配置，不依赖本机应用资源。
+
+配套编辑器通过 `--import` 导入候选副本，检查退出、错误、扫描中断和实际场景渲染后才发布；不含纹理的工程同样有效。刷新失败时保留旧发布副本，运行缓存使用可丢弃副本。原工程文件、导入缓存和存档不作为工具的写入目标；工程脚本属于可信代码，不受沙箱隔离。
+
+`agent/artifacts/`、`.venv/`、`bin/` 和导入缓存不提交。调用路径与组件职责见[实现架构](docs/architecture.zh.md)，检查范围见[验证说明](docs/validation.zh.md)。
+
+本项目基于 Godot，独立维护，与 Godot Foundation 无隶属关系。保留上游许可证及版权声明；Agent 层原始许可证见 [LICENSE](LICENSE)。

@@ -1,0 +1,78 @@
+{
+  "bindings_ready": true,
+  "engine_version": "4.7.2.stable",
+  "methods": [
+    {
+      "arguments": [
+        {
+          "name": "class",
+          "type": "StringName"
+        }
+      ],
+      "class": "ClassDB",
+      "method": "class_exists",
+      "method_hash": 2619796661,
+      "return_type": "bool",
+      "rpc": "godot.class_exists",
+      "singleton": "ClassDB",
+      "static": false,
+      "vararg": false
+    },
+    {
+      "arguments": [],
+      "class": "Engine",
+      "method": "get_version_info",
+      "method_hash": 3102165223,
+      "return_type": "Dictionary",
+      "rpc": "godot.engine_version",
+      "singleton": "Engine",
+      "static": false,
+      "vararg": false
+    },
+    {
+      "arguments": [
+        {
+          "name": "unix_time_val",
+          "type": "int"
+        },
+        {
+          "default": false,
+          "name": "use_space",
+          "type": "bool"
+        }
+      ],
+      "class": "Time",
+      "method": "get_datetime_string_from_unix_time",
+      "method_hash": 2311239925,
+      "return_type": "String",
+      "rpc": "godot.format_unix_time",
+      "singleton": "Time",
+      "static": false,
+      "vararg": false
+    },
+    {
+      "arguments": [],
+      "class": "Engine",
+      "method": "get_physics_ticks_per_second",
+      "method_hash": 3905245786,
+      "return_type": "int",
+      "rpc": "godot.physics_rate",
+      "singleton": "Engine",
+      "static": false,
+      "vararg": false
+    },
+    {
+      "arguments": [],
+      "class": "Engine",
+      "method": "get_time_scale",
+      "method_hash": 191475506,
+      "return_type": "float",
+      "rpc": "godot.time_scale",
+      "singleton": "Engine",
+      "static": false,
+      "vararg": false
+    }
+  ],
+  "policy_sha256": "2d6e798d1981a946b73732686434abcd11e6eae2cdef0b2847a1a4da1877a86e",
+  "schema_version": 1
+}

@@ -1,0 +1,130 @@
+"""Exercise a real MCP SDK client against the adapter and native child."""
+
+import asyncio
+import hashlib
+import importlib.metadata
+import json
+import os
+import sys
+from contextlib import asynccontextmanager
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+from verify_native import DEFAULT_BINARY, ROOT
+
+
+@asynccontextmanager
+async def session(config=None):
+    parameters = StdioServerParameters(
+        command=sys.executable,
+        args=[str(ROOT / "tools/mcp_server.py")],
+        cwd=str(ROOT),
+        env={**os.environ, **({"GODOT_AGENT_CONFIG": str(config)} if config else {})},
+    )
+    with (ROOT / "artifacts/mcp-adapter.stderr.log").open("w", encoding="utf-8") as log:
+        async with stdio_client(parameters, errlog=log) as (reader, writer):
+            async with ClientSession(reader, writer) as client:
+                initialized = await client.initialize()
+                yield client, initialized
+
+
+async def tool(client, name, **arguments):
+    response = await client.call_tool(name, arguments)
+    assert not response.isError, response
+    return json.loads(response.content[0].text)
+
+
+async def main():
+    (ROOT / "artifacts").mkdir(exist_ok=True)
+    async with session() as (client, initialized):
+        listed = await client.list_tools()
+        names = {entry.name for entry in listed.tools}
+        assert names == {
+            "engine_version",
+            "engine_objects",
+            "fixture_state",
+            "fixture_set",
+            "snapshot_create",
+            "snapshot_restore",
+            "snapshot_release",
+            "apply_change",
+            "ui_preview",
+            "project_preview",
+            "project_preview_close",
+            "project_preview_status",
+            "project_preview_refresh",
+        }
+        version = await tool(client, "engine_version")
+        assert version["major"] == 4
+        policy = await tool(client, "engine_objects", operation="describe")
+        assert policy["live_objects"] == 0
+        parent = (await tool(client, "engine_objects", operation="create", params={"class": "Node"}))["handle"]
+        child = (await tool(client, "engine_objects", operation="create", params={"class": "Node2D"}))["handle"]
+        await tool(client, "engine_objects", operation="attach", params={"handle": child, "parent": parent})
+        changed = await tool(
+            client,
+            "engine_objects",
+            operation="set",
+            params={"handle": child, "property": "position", "value": {"x": 5, "y": -3}},
+        )
+        assert changed["properties"]["position"] == {"x": 5, "y": -3}
+        invalid = await client.call_tool(
+            "engine_objects",
+            {"operation": "set", "params": {"handle": child, "property": "script", "value": "res://bad.gd"}},
+        )
+        assert invalid.isError
+        state = await tool(client, "engine_objects", operation="inspect", params={"handle": child})
+        assert state == changed
+        released = await tool(client, "engine_objects", operation="release", params={"handle": parent})
+        assert set(released["released"]) == {parent, child} and released["live_objects"] == 0
+        stale = await client.call_tool("engine_objects", {"operation": "inspect", "params": {"handle": child}})
+        assert stale.isError
+        invalid = await client.call_tool("engine_objects", {"operation": "call", "params": {}})
+        assert invalid.isError
+        invalid = await client.call_tool(
+            "engine_objects", {"operation": "create", "params": {"class": "Node", "method": "server.shutdown"}}
+        )
+        assert invalid.isError and "-32602" in invalid.content[0].text
+        assert (await tool(client, "engine_objects", operation="describe"))["live_objects"] == 0
+        before = await tool(client, "fixture_state")
+        assert before["value"] == 0
+        created = await tool(client, "snapshot_create")
+        await tool(client, "fixture_set", value=19)
+        assert (await tool(client, "snapshot_restore", snapshot_id=created["snapshot_id"]))["value"] == 0
+        await tool(client, "snapshot_release", snapshot_id=created["snapshot_id"])
+        applied = await tool(client, "apply_change", value=42)
+        assert applied["success"] and applied["state"]["value"] == 42 and applied["state"]["snapshots"] == 0
+        failed = await tool(client, "apply_change", value=99, fail_after_change=True)
+        assert (
+            not failed["success"]
+            and failed["rolled_back"]
+            and failed["state"]["value"] == 42
+            and failed["state"]["snapshots"] == 0
+        )
+        rejected = await client.call_tool("fixture_set", {"value": True})
+        assert rejected.isError
+        assert (await tool(client, "fixture_state"))["value"] == 42
+        report = dict(
+            status="passed",
+            protocol_version=initialized.protocolVersion,
+            tools=sorted(names),
+            executable_sha256=hashlib.sha256(
+                DEFAULT_BINARY.with_name(DEFAULT_BINARY.name.replace(".console.exe", ".exe")).read_bytes()
+            ).hexdigest(),
+            dependencies={name: importlib.metadata.version(name) for name in ["mcp", "pydantic", "pydantic-settings"]},
+            checks=[
+                "MCP initialize, initialized notification and tool discovery via SDK",
+                "native owned objects: create, attach, set, inspect, subtree release and policy/stale-handle errors",
+                "MCP tool reaches generated Godot binding",
+                "snapshot/mutate/restore/release through real MCP calls",
+                "composite success and simulated failure rollback leave no snapshot leak",
+                "strict argument rejection preserves fixture",
+            ],
+            limitation="Real protocol client; no model planner or remote/mobile client acceptance. Single owned native child.",
+        )
+    (ROOT / "artifacts/mcp-verification.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
