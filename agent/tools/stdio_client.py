@@ -5,7 +5,7 @@ import queue
 import subprocess
 import threading
 
-from paths import ensure_native_cache
+from paths import NATIVE_PROJECT, ensure_native_cache
 from verify_native import DEFAULT_BINARY, ROOT
 
 
@@ -21,7 +21,7 @@ class StdioClient:
                 "--quiet",
                 "--headless",
                 "--path",
-                str(ROOT / "native-project"),
+                str(NATIVE_PROJECT),
                 "--main-loop",
                 "AgentMainLoop",
                 "--",

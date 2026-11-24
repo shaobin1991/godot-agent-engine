@@ -5,6 +5,7 @@ import json
 import subprocess
 import time
 
+from paths import NATIVE_PROJECT
 from stdio_client import StdioClient
 from verify_native import DEFAULT_BINARY, ROOT, daemon
 
@@ -110,7 +111,7 @@ if __name__ == "__main__":
         "--quiet",
         "--headless",
         "--path",
-        str(ROOT / "native-project"),
+        str(NATIVE_PROJECT),
         "--main-loop",
         "AgentMainLoop",
         "--",
@@ -138,7 +139,7 @@ if __name__ == "__main__":
                 "--quiet",
                 "--headless",
                 "--path",
-                str(ROOT / "native-project"),
+                str(NATIVE_PROJECT),
                 "--main-loop",
                 "AgentMainLoop",
                 "--",

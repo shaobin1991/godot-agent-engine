@@ -102,7 +102,9 @@ async def main():
 
 if __name__ == "__main__":
     ROOT = Path(__file__).resolve().parents[1]
-    os.environ["GODOT_AGENT_CONFIG"] = str(ROOT / "preview-project/preview-config.json")
+    from verification_project import prepare as prepare_fixture
+
+    os.environ["GODOT_AGENT_CONFIG"] = str(prepare_fixture())
     from paths import PROJECT_SOURCE
     from prepare_project_preview import STAGE, acquire_project, prepare
     from preview_snapshot import collect, validate

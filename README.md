@@ -30,8 +30,8 @@ The upstream baseline is recorded in [agent/baseline.json](agent/baseline.json).
 
 - [modules/agent_runtime/](modules/agent_runtime/): native service, transports, allowlisted bindings, tasks, and experiment snapshots.
 - [agent/tools/](agent/tools/): builds, code generation, RPC clients, MCP adapter, and verification scripts.
-- [agent/visual-project/](agent/visual-project/): capability probes and image workers.
-- [agent/preview-project/](agent/preview-project/): independent scene fixture for preview and refresh checks.
+- [agent/workers/](agent/workers/): capability probes and image workers.
+- [Verification project generator](agent/tools/verification_project.py): prepares disposable scenes under ignored artifacts for preview and refresh checks.
 - [MCP setup](agent/docs/mcp.md): pinned upstream project tools and native extension configuration.
 - [Owned object API](agent/docs/objects.md): methods, property types, ownership, lifecycle, and errors.
 - [Architecture](agent/docs/architecture.md): call paths, thread and process boundaries, and state and resource flow.

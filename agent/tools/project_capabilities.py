@@ -3,7 +3,7 @@
 import json
 import subprocess
 
-from paths import ensure_visual_cache
+from paths import VISUAL_PROJECT, ensure_visual_cache
 from verify_native import ROOT
 from visual_client import VISUAL_BINARY
 
@@ -18,9 +18,9 @@ def probe(binary, requirements=None):
             str(binary),
             "--headless",
             "--path",
-            str(ROOT / "visual-project"),
+            str(VISUAL_PROJECT),
             "--script",
-            str(ROOT / "visual-project/capabilities.gd"),
+            str(ROOT / "workers/capabilities.gd"),
             "--",
             *requirements,
         ],

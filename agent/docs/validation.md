@@ -8,6 +8,7 @@ Run checks from the repository root. See [Build and usage](../README.md) for bui
 
 | Area | Entry points | Coverage |
 |---|---|---|
+| Generated projects | `verify_runtime_projects.py` | Configuration preparation, repeatability, preservation of existing settings, isolated preview workspace and invalid workspace rejection |
 | Native service | `verify_native.py`, `verify_event_loop.py`, `verify_tasks.py` | Protocol boundaries, lifecycle, event wakeups, ordinary frame execution, task queues, and cancellation |
 | Transport consistency | `verify_stdio.py`, `verify_websocket.py` | STDIO/TCP/WebSocket responses, disconnection, shutdown, and errors |
 | Bindings | `verify_bindings.py` | Actual signatures, allowlist, types, default arguments, and generated output consistency |
@@ -18,7 +19,7 @@ Run checks from the repository root. See [Build and usage](../README.md) for bui
 | Import | `verify_import.py` | First and unchanged imports, texture outputs, clean exit, and corrupt resource diagnostics |
 | Project previews | `verify_project_preview.py`, `verify_preview_workflow.py` | Independent scenes, pixels/dimensions, source isolation, worker cleanup, freshness, and five refresh failure phases |
 
-All scripts are in `agent/tools/`. All preview checks use the independent repository fixtures and require no external application assets. Generated logs, reports, and images go into the ignored `agent/artifacts/` directory.
+All scripts are in `agent/tools/`. Preview checks generate independent temporary projects under ignored artifacts and require no external application assets. Generated logs, reports, and images go into the ignored `agent/artifacts/` directory.
 
 `benchmark_minimal.py` times small queries and MCP compound operations. Its results describe that machine and workload; they do not establish real resource import, rendering, or physics performance.
 

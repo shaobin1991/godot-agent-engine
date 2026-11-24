@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from paths import ENGINE_ROOT, ensure_native_cache
+from paths import ENGINE_ROOT, NATIVE_PROJECT, ensure_native_cache
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_BINARY = ENGINE_ROOT / "bin/godot.windows.template_debug.x86_64.agent.console.exe"
@@ -54,7 +54,7 @@ def command(binary, *args):
         str(binary),
         "--headless",
         "--path",
-        str(ROOT / "native-project"),
+        str(NATIVE_PROJECT),
         "--main-loop",
         "AgentMainLoop",
         "--",

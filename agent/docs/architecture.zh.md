@@ -41,8 +41,8 @@ MCP 适配器使用 MCP SDK，通过一个 `engine_objects` 工具转发原生�
 
 [visual_client.py](../tools/visual_client.py) 管理固定 UI 的 OpenGL 工作进程，检查请求状态、修订号、PNG 格式与摘要。服务程序和视觉程序使用独立构建。两种预览工作进程均关闭自动渲染循环，收到请求后调用 `RenderingServer.force_draw(false)`。固定 UI 使用设为 `UPDATE_ONCE` 的 SubViewport，读取纹理并编码为 PNG；项目预览读取根视口纹理。窗口置于可见桌面之外且不抢焦点，OpenGL 仍需图形会话。图像返回不依赖截图文件中转。
 
-[project_visual_client.py](../tools/project_visual_client.py) 与 [prepare_project_preview.py](../tools/prepare_project_preview.py) 管理一份已配置的工程副本，默认源为独立的[预览测试工程](../preview-project/)。源文件摘要用于识别新鲜度，候选副本通过能力检查、配套编辑器导入及场景渲染后才替换发布副本。失败时保留旧副本，实际渲染使用可丢弃副本，避免运行缓存修改发布资源。
+[project_visual_client.py](../tools/project_visual_client.py) 与 [prepare_project_preview.py](../tools/prepare_project_preview.py) 管理一份已配置的工程副本，默认源是由[验证工程生成器](../tools/verification_project.py)准备在已忽略目录中的临时场景。[runtime_projects.py](../tools/runtime_projects.py)也在已忽略的产物目录准备 worker 工程配置，实际 worker 实现保留在源码中。源文件摘要用于识别新鲜度，候选副本通过能力检查、配套编辑器导入及场景渲染后才替换发布副本。失败时保留旧副本，实际渲染使用可丢弃副本，避免运行缓存修改发布资源。
 
-[scene_preview.gd](../visual-project/scene_preview.gd) 实例化指定 PackedScene，禁用其处理，等待布局通知后读取视口纹理，不包含应用专用的状态构造。场景初始化仍可能执行工程代码，因此接口只面向可信本机工程。
+[scene_preview.gd](../workers/scene_preview.gd) 实例化指定 PackedScene，禁用其处理，等待布局通知后读取视口纹理，不包含应用专用的状态构造。场景初始化仍可能执行工程代码，因此接口只面向可信本机工程。
 
 导入使用 `--import`，检查退出、错误和扫描中断。固定服务/UI 工程没有全局脚本类，可初始化空类缓存；已配置的工程副本仍需编辑器导入。无纹理场景也可预览；[导入验证](validation.zh.md) 另外使用小型资源测试工程检查纹理产物。

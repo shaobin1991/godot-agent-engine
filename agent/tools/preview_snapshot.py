@@ -5,9 +5,9 @@ import json
 import shutil
 from typing import Any
 
-from verify_native import ROOT
+from paths import PREVIEW_WORKSPACE
 
-RUNTIME = ROOT / "artifacts/project-preview/runtime/project"
+RUNTIME = PREVIEW_WORKSPACE / "runtime/project"
 CACHE_NAMES = {"uid_cache.bin", "global_script_class_cache.cfg", "scene_groups_cache.cfg"}
 
 
@@ -84,7 +84,7 @@ def status(stage, manifest) -> dict[str, Any]:
 
 def materialize(stage, manifest):
     validate(stage, manifest)
-    if RUNTIME.resolve() != ROOT.resolve() / "artifacts/project-preview/runtime/project":
+    if RUNTIME.resolve() != PREVIEW_WORKSPACE.resolve() / "runtime/project":
         raise RuntimeError("Runtime workspace escapes fixed location")
     if RUNTIME.exists():
         shutil.rmtree(RUNTIME)

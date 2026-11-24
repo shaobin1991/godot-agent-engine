@@ -8,7 +8,7 @@ import subprocess
 import threading
 import uuid
 
-from paths import ENGINE_ROOT, ensure_visual_cache
+from paths import ENGINE_ROOT, VISUAL_PROJECT, ensure_visual_cache
 from verify_native import ROOT
 
 VISUAL_BINARY = ENGINE_ROOT / "bin/godot.windows.template_debug.x86_64.agent_visual.exe"
@@ -26,9 +26,9 @@ class VisualClient:
             [
                 str(VISUAL_BINARY),
                 "--path",
-                str(ROOT / "visual-project"),
+                str(VISUAL_PROJECT),
                 "--script",
-                "res://preview.gd",
+                str(ROOT / "workers/preview.gd"),
                 "--rendering-method",
                 "gl_compatibility",
                 "--rendering-driver",

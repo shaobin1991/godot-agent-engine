@@ -37,7 +37,8 @@ py -3.12 -m venv .venv
 手动使用 TCP 时，先在一个终端启动服务：
 
 ```powershell
-bin\godot.windows.template_debug.x86_64.agent.console.exe --headless --path agent/native-project --main-loop AgentMainLoop -- --transport tcp --port 9876
+.venv\Scripts\python.exe agent/tools/runtime_projects.py
+bin\godot.windows.template_debug.x86_64.agent.console.exe --headless --path agent/artifacts/runtime/native --main-loop AgentMainLoop -- --transport tcp --port 9876
 ```
 
 在另一个终端查询并正常关闭：
@@ -74,7 +75,7 @@ RPC 方法 `tasks.submit`、`tasks.get`、`tasks.stats`、`tasks.cancel` 和 `ta
 
 ## 工程场景预览
 
-默认使用独立的 `agent/preview-project/` 测试工程，不需要任何外部应用。准备并验证隔离场景预览：
+默认预览场景由脚本生成在已忽略的 `agent/artifacts/verification/preview/` 目录中，不需要外部应用。worker 的工程配置也由客户端自动准备在 `agent/artifacts/runtime/` 中。准备并验证隔离场景预览：
 
 ```powershell
 .venv\Scripts\python.exe agent/tools/prepare_project_preview.py --import-with-editor
@@ -90,7 +91,9 @@ MCP 客户端先调用 `project_preview_refresh`，再调用 `project_preview`�
 {"preview_project": "C:/path/to/YourProject", "preview_scene": "res://scenes/main.tscn"}
 ```
 
-相对工程路径以引擎仓库根目录为基准，也可通过 `GODOT_AGENT_CONFIG` 选择另一份本地 JSON 配置。更换源工程或默认场景后需刷新。预览回归脚本显式选用仓库测试工程配置，不依赖本机应用资源。
+可选的 `preview_workspace` 指定 `agent/artifacts/` 下独立的工作目录名：以小写字母开头，仅含小写字母、数字、下划线和连字符，最多 64 个字符。预览验证会生成独立场景并使用专门的验证工作区，不占用实际工程预览的锁。
+
+相对工程路径以引擎仓库根目录为基准，也可通过 `GODOT_AGENT_CONFIG` 选择另一份本地 JSON 配置。更换源工程或默认场景后需刷新。预览回归脚本显式选用生成的临时工程配置，不依赖本机应用资源。
 
 配套编辑器通过 `--import` 导入候选副本，检查退出、错误、扫描中断和实际场景渲染后才发布；不含纹理的工程同样有效。刷新失败时保留旧发布副本，运行缓存使用可丢弃副本。原工程文件、导入缓存和存档不作为工具的写入目标；工程脚本属于可信代码，不受沙箱隔离。
 

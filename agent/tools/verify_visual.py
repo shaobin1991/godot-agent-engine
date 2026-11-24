@@ -122,8 +122,8 @@ async def main():
                 "tools/visual_client.py",
                 "tools/mcp_server.py",
                 "tools/verify_visual.py",
-                "visual-project/preview.gd",
-                "visual-project/project.godot",
+                "workers/preview.gd",
+                "tools/runtime_projects.py",
                 "requirements-agent-lock.txt",
             ]
         },

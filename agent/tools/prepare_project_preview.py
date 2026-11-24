@@ -8,12 +8,12 @@ import shutil
 import subprocess
 import time
 
-from paths import ENGINE_ROOT, PREVIEW_SCENE, PROJECT_SOURCE
+from paths import ENGINE_ROOT, PREVIEW_SCENE, PREVIEW_WORKSPACE, PROJECT_SOURCE
 from preview_snapshot import collect
 from verify_native import ROOT
 
 SOURCE = PROJECT_SOURCE
-STAGE = ROOT / "artifacts/project-preview/project"
+STAGE = PREVIEW_WORKSPACE / "project"
 EDITOR = ENGINE_ROOT / "bin/godot.windows.editor.x86_64.agent_visual.exe"
 
 
@@ -50,7 +50,7 @@ def _smoke(candidate):
             "--path",
             str(candidate),
             "--script",
-            str(ROOT / "visual-project/scene_preview.gd"),
+            str(ROOT / "workers/scene_preview.gd"),
             "--rendering-method",
             "gl_compatibility",
             "--rendering-driver",
@@ -126,7 +126,7 @@ def _prepare(import_with_editor):
             shutil.copy2(SOURCE / name, target)
             if hashlib.sha256(target.read_bytes()).hexdigest() != h:
                 raise RuntimeError("Source changed during copy: " + name)
-        shutil.copy2(ROOT / "visual-project/preview_override.cfg", candidate / "override.cfg")
+        shutil.copy2(ROOT / "workers/preview_override.cfg", candidate / "override.cfg")
         copy_ms = (time.perf_counter() - copy_start) * 1000
         import_start = time.perf_counter()
         if import_with_editor:

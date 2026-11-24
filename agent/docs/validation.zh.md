@@ -8,6 +8,7 @@
 
 | 检查 | 入口 | 验证内容 |
 |---|---|---|
+| 临时工程生成 | `verify_runtime_projects.py` | 配置生成与可重复性、保留已有设置、预览工作区隔离及非法工作区拒绝 |
 | 原生服务 | `verify_native.py`、`verify_event_loop.py`、`verify_tasks.py` | 协议边界、生命周期、事件唤醒、正常帧路径、任务队列与取消 |
 | 传输一致性 | `verify_stdio.py`、`verify_websocket.py` | STDIO/TCP/WebSocket 响应、断连、关闭与错误处理 |
 | 绑定 | `verify_bindings.py` | 实际签名、白名单、类型、默认参数及生成结果一致性 |
@@ -18,7 +19,7 @@
 | 导入 | `verify_import.py` | 首次/无变更导入、纹理产物、正常退出及损坏资源诊断 |
 | 工程预览 | `verify_project_preview.py`、`verify_preview_workflow.py` | 独立场景、像素/尺寸、源工程保护、进程清理、新鲜度及五种刷新失败恢复 |
 
-脚本均位于 `agent/tools/`。预览检查均使用仓库中的独立测试工程，不需要任何外部应用资源。检查产生的日志、报告和图像保存在忽略的 `agent/artifacts/`。
+脚本均位于 `agent/tools/`。预览检查在已忽略的产物目录生成独立临时工程，不需要外部应用资源。检查产生的日志、报告和图像保存在忽略的 `agent/artifacts/`。
 
 `benchmark_minimal.py` 提供小规模查询与 MCP 组合操作计时。运行结果只代表该机器和负载，不能据此推断真实资源导入、渲染或物理性能。
 

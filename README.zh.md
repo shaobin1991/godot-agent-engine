@@ -30,8 +30,8 @@ Agent 扩展目前面向 Windows x64。构建需要 Visual Studio C++ 工具链�
 
 - [modules/agent_runtime/](modules/agent_runtime/)：原生服务、传输、白名单绑定、任务和实验快照。
 - [agent/tools/](agent/tools/)：构建、生成器、RPC 客户端、MCP 适配器和验证脚本。
-- [agent/visual-project/](agent/visual-project/)：能力探针与图像工作进程。
-- [agent/preview-project/](agent/preview-project/)：用于预览与刷新验证的独立测试场景。
+- [agent/workers/](agent/workers/)：能力探针与图像工作进程。
+- [验证工程生成器](agent/tools/verification_project.py)：在已忽略的产物目录准备预览与刷新检查所需的临时场景。
 - [MCP 接入](agent/docs/mcp.zh.md)：已固定版本的上游工程工具与原生扩展配置。
 - [受控对象 API](agent/docs/objects.zh.md)：方法、属性类型、归属、生命周期与错误。
 - [实现架构](agent/docs/architecture.zh.md)：调用路径、线程与进程边界，以及状态和资源如何流动。

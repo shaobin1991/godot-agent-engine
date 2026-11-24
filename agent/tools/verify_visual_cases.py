@@ -95,7 +95,7 @@ async def main():
         inputs_sha256={
             name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
             for name in [
-                "visual-project/preview.gd",
+                "workers/preview.gd",
                 "tools/visual_client.py",
                 "tools/mcp_server.py",
                 "tools/verify_visual_cases.py",

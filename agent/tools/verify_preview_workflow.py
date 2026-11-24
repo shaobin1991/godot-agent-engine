@@ -191,8 +191,8 @@ async def main():
             "tools/mcp_server.py",
             "tools/project_capabilities.py",
             "tools/verify_preview_workflow.py",
-            "visual-project/scene_preview.gd",
-            "visual-project/capabilities.gd",
+            "workers/scene_preview.gd",
+            "workers/capabilities.gd",
             "api/project-requirements.json",
         ]
     }
@@ -204,7 +204,9 @@ async def main():
 
 if __name__ == "__main__":
     ROOT = Path(__file__).resolve().parents[1]
-    os.environ["GODOT_AGENT_CONFIG"] = str(ROOT / "preview-project/preview-config.json")
+    from verification_project import prepare as prepare_fixture
+
+    os.environ["GODOT_AGENT_CONFIG"] = str(prepare_fixture())
     import prepare_project_preview as prep
     from preview_snapshot import collect, status, validate
     from verify_mcp import session, tool

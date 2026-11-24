@@ -2,7 +2,10 @@
 
 import json
 import os
+import re
 from pathlib import Path
+
+from runtime_projects import NATIVE_PROJECT, VISUAL_PROJECT, ensure_native_cache, ensure_visual_cache  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE_ROOT = ROOT.parent
@@ -13,10 +16,21 @@ settings = json.loads(configuration.read_text(encoding="utf-8")) if configuratio
 project = settings.get("preview_project")
 if project is not None and (not isinstance(project, str) or not project.strip()):
     raise ValueError("preview_project must be a non-empty path string")
-PROJECT_SOURCE = Path(project) if project else ROOT / "preview-project"
+if project is None:
+    from verification_project import prepare
+
+    PROJECT_SOURCE = prepare().parent
+else:
+    PROJECT_SOURCE = Path(project)
 if not PROJECT_SOURCE.is_absolute():
     PROJECT_SOURCE = ENGINE_ROOT / PROJECT_SOURCE
 PREVIEW_SCENE = settings.get("preview_scene", "res://preview.tscn")
+workspace = settings.get("preview_workspace", "project-preview")
+if not isinstance(workspace, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", workspace):
+    raise ValueError("preview_workspace must be a lowercase artifact directory name of at most 64 characters")
+PREVIEW_WORKSPACE = ROOT / "artifacts" / workspace
+if PREVIEW_WORKSPACE.resolve() != ROOT.resolve() / "artifacts" / workspace:
+    raise ValueError("preview_workspace must stay inside the artifact directory")
 
 
 def validate_scene(scene):
@@ -37,20 +51,3 @@ def validate_preview(scene, width, height):
 
 
 validate_scene(PREVIEW_SCENE)
-
-
-def _ensure_fixture_cache(project):
-    cache = ROOT / project / ".godot/global_script_class_cache.cfg"
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    if not cache.exists():
-        cache.write_text("list=[]\n", encoding="utf-8")
-
-
-def ensure_visual_cache():
-    """The fixed probe/UI fixture has no global classes and needs no editor import."""
-    _ensure_fixture_cache("visual-project")
-
-
-def ensure_native_cache():
-    """The fixed native service fixture also has no script classes."""
-    _ensure_fixture_cache("native-project")

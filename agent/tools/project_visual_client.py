@@ -50,7 +50,7 @@ class ProjectVisualClient:
                 "--path",
                 str(self.runtime),
                 "--script",
-                str(ROOT / "visual-project/scene_preview.gd"),
+                str(ROOT / "workers/scene_preview.gd"),
                 "--rendering-method",
                 "gl_compatibility",
                 "--rendering-driver",

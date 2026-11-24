@@ -37,7 +37,8 @@ General project operations use the pinned Coding-Solo/godot-mcp dependency. See 
 For manual TCP calls, start the service in one terminal:
 
 ```powershell
-bin\godot.windows.template_debug.x86_64.agent.console.exe --headless --path agent/native-project --main-loop AgentMainLoop -- --transport tcp --port 9876
+.venv\Scripts\python.exe agent/tools/runtime_projects.py
+bin\godot.windows.template_debug.x86_64.agent.console.exe --headless --path agent/artifacts/runtime/native --main-loop AgentMainLoop -- --transport tcp --port 9876
 ```
 
 Query it and shut it down cleanly from another terminal:
@@ -74,7 +75,7 @@ Preview workers render into viewport textures on demand and return PNG data thro
 
 ## Project scene previews
 
-The independent `agent/preview-project/` fixture is the default preview source. No external application is required. Prepare and verify isolated scene previews:
+The default preview source is a minimal scene generated under the ignored `agent/artifacts/verification/preview/` directory. Worker project configurations are also generated under `agent/artifacts/runtime/`; clients prepare them automatically. No external application is required. Prepare and verify isolated scene previews:
 
 ```powershell
 .venv\Scripts\python.exe agent/tools/prepare_project_preview.py --import-with-editor
@@ -90,7 +91,7 @@ To preview another trusted project, configure the ignored `agent/local.json`:
 {"preview_project": "C:/path/to/YourProject", "preview_scene": "res://scenes/main.tscn"}
 ```
 
-Relative project paths resolve from the engine repository root. `GODOT_AGENT_CONFIG` can select a different local JSON configuration. Refresh after changing the configured source or default scene. The preview regression scripts explicitly select the repository fixture configuration and do not depend on local application assets.
+Relative project paths resolve from the engine repository root. `GODOT_AGENT_CONFIG` can select a different local JSON configuration. Refresh after changing the configured source or default scene. Preview regression scripts generate their own scene and select a separate verification workspace, so they do not take the active project preview lease or depend on local application assets. Optional `preview_workspace` selects a separate directory under `agent/artifacts/` using a lowercase name (letters, digits, underscores and hyphens; up to 64 characters).
 
 The matching editor imports a candidate copy using `--import`; exit status, errors, interrupted scans, and scene rendering are checked before publication. A project without textures is valid. Failed refreshes preserve the previous published copy. Runtime caches live in a disposable copy. Original project files, import caches, and saves are not the intended write targets; project scripts remain trusted code rather than sandboxed code.
 
