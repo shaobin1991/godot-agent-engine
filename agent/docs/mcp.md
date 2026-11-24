@@ -10,12 +10,15 @@ Install Node.js 18 or later with npm, build the matching editor using [Build and
 
 ```powershell
 npm ci --prefix agent/mcp --ignore-scripts
+.venv\Scripts\python.exe agent/tools/build_editor.py
 .venv\Scripts\python.exe agent/tools/verify_external_mcp.py
 ```
 
 Copy the entries in [servers.example.json](../mcp/servers.example.json) into your MCP client's configuration and replace every `C:/path/to/godot-agent-engine` prefix with the absolute repository path. Restart or reload the client as required by that client. This repository does not automatically modify global client configuration.
 
 The `godot` entry launches the pinned upstream server with Node. `GODOT_PATH` selects our matching editor executable. The pure native service executable is not a replacement: upstream project tools run GDScript operations and need the editor build.
+
+The sample configuration and integration check use the full `.agent_editor.exe` build. General project operations use this editor by default. The lightweight `.agent_visual.exe` editor is an internal preview importer. Existing client configurations must update `GODOT_PATH` and reload the server to change editors.
 
 For manual server startup, set `GODOT_PATH` to the editor's absolute path, then run:
 
@@ -38,7 +41,7 @@ The upstream server writes to the project path supplied in tool arguments. Confi
 
 ## Verification and updates
 
-`verify_external_mcp.py` initializes the upstream server through the MCP SDK, checks tool discovery and the custom editor version, inspects a temporary project, creates a scene, adds a node with properties, and saves a copy. Both scenes are then reloaded by the engine to verify their contents. A missing project must be rejected. Temporary project files and reports stay under ignored `agent/artifacts/`.
+`verify_external_mcp.py` initializes the upstream server through the MCP SDK, checks tool discovery and the custom editor version, inspects a temporary project, creates 2D/3D scenes, adds nodes with properties, and saves a copy. The scenes are then reloaded by the engine to verify their contents, including a 3D rigid body. A missing project must be rejected. Temporary project files and reports stay under ignored `agent/artifacts/`.
 
 This checks the exercised project workflow. It does not establish compatibility for all upstream tools, GUI editor automation, or every Godot project. Native extension tests remain in `verify_mcp.py` and the other [verification scripts](validation.md).
 

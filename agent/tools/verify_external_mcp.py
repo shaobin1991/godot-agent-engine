@@ -14,13 +14,16 @@ from mcp.client.stdio import stdio_client
 from paths import ENGINE_ROOT, ROOT
 
 PACKAGE = ROOT / "mcp/node_modules/@coding-solo/godot-mcp"
-EDITOR = ENGINE_ROOT / "bin/godot.windows.editor.x86_64.agent_visual.exe"
+EDITOR = ENGINE_ROOT / "bin/godot.windows.editor.x86_64.agent_editor.exe"
 
 
 async def verify(project):
     node = shutil.which("node")
     if not node or not (PACKAGE / "build/index.js").is_file() or not EDITOR.is_file():
         raise RuntimeError("Install Node.js, run npm ci --prefix agent/mcp, and build the editor first.")
+    example = json.loads((ROOT / "mcp/servers.example.json").read_text(encoding="utf-8"))
+    configured = example["mcpServers"]["godot"]["env"]["GODOT_PATH"]
+    assert Path(configured.replace("C:/path/to/godot-agent-engine", str(ENGINE_ROOT))).resolve() == EDITOR.resolve()
     declared = json.loads((ROOT / "mcp/package.json").read_text(encoding="utf-8"))
     installed = json.loads((PACKAGE / "package.json").read_text(encoding="utf-8"))
     assert installed["version"] == declared["dependencies"]["@coding-solo/godot-mcp"]
@@ -66,6 +69,18 @@ async def verify(project):
                     "save_scene", projectPath=str(project), scenePath="scenes/main.tscn", newPath="scenes/copied.tscn"
                 )
                 assert (project / "scenes/copied.tscn").is_file()
+                await call(
+                    "create_scene", projectPath=str(project), scenePath="scenes/spatial.tscn", rootNodeType="Node3D"
+                )
+                await call(
+                    "add_node",
+                    projectPath=str(project),
+                    scenePath="scenes/spatial.tscn",
+                    nodeType="RigidBody3D",
+                    nodeName="Body",
+                    parentNodePath="root",
+                    properties={"freeze": True},
+                )
                 rejected = await client.call_tool("get_project_info", {"projectPath": str(project / "missing")})
                 assert rejected.isError
                 return dict(
@@ -106,6 +121,11 @@ func _initialize():
             quit(1)
             return
         scene.free()
+    var spatial = load("res://scenes/spatial.tscn").instantiate()
+    if not spatial is Node3D or not spatial.get_node("Body") is RigidBody3D or not spatial.get_node("Body").freeze:
+        quit(1)
+        return
+    spatial.free()
     print("EXTERNAL_MCP_SCENES_OK")
     quit()
 """,
@@ -125,8 +145,8 @@ func _initialize():
             "MCP SDK initialization and tool discovery",
             "version matches the custom editor",
             "project inspection",
-            "create scene, add node with properties, and save a copy",
-            "both saved scenes reload with the expected node and properties",
+            "create 2D/3D scenes, add nodes with properties, and save a copy",
+            "2D scenes and a 3D rigid body reload with the expected nodes and properties",
             "missing project rejected",
         ]
         report["editor_sha256"] = hashlib.sha256(EDITOR.read_bytes()).hexdigest()

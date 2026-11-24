@@ -3,7 +3,9 @@
 import json
 import subprocess
 
-from paths import ENGINE_ROOT, ROOT
+from runtime_projects import ROOT
+
+ENGINE_ROOT = ROOT.parent
 
 
 def prepare():

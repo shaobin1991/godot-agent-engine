@@ -4,10 +4,18 @@ English | [简体中文](validation.zh.md)
 
 Run checks from the repository root. See [Build and usage](../README.md) for builds and dependencies, and [baseline.json](../baseline.json) for the source baseline.
 
+## Background execution
+
+Prefer off-screen viewport capture for image checks and `--headless` for logic checks. Routine verification must not display editor/game windows or take focus. Confirm that initialization, capture and shutdown remain non-displaying; positioning an OpenGL window outside the desktop is not proof of flash-free startup. Until that property is verified, keep image checks pending and continue independent headless checks.
+
+Inspect invoked helpers and build scripts before running them. `verify_editor.py` defaults to headless startup, import, physics and Agent checks; `build_editor.py` inherits that default. The optional `python agent/tools/verify_editor.py --graphical` startup check is separate and runs only when requested. Headless exit success or a blank image cannot substitute for rendered-pixel evidence.
+
 ## Check coverage
 
 | Area | Entry points | Coverage |
 |---|---|---|
+| Capability preflight | `verify_engine_preflight.py` | Three build profiles, class/physics differences, invalid requirements and missing versus unverified templates |
+| Standard editor | `verify_editor.py` | Import and texture output, scene save/reload, actual 2D/3D gravity and floor collisions, Agent STDIO startup/shutdown |
 | Generated projects | `verify_runtime_projects.py` | Configuration preparation, repeatability, preservation of existing settings, isolated preview workspace and invalid workspace rejection |
 | Native service | `verify_native.py`, `verify_event_loop.py`, `verify_tasks.py` | Protocol boundaries, lifecycle, event wakeups, ordinary frame execution, task queues, and cancellation |
 | Transport consistency | `verify_stdio.py`, `verify_websocket.py` | STDIO/TCP/WebSocket responses, disconnection, shutdown, and errors |

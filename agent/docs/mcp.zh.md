@@ -10,12 +10,15 @@
 
 ```powershell
 npm ci --prefix agent/mcp --ignore-scripts
+.venv\Scripts\python.exe agent/tools/build_editor.py
 .venv\Scripts\python.exe agent/tools/verify_external_mcp.py
 ```
 
 将 [servers.example.json](../mcp/servers.example.json) 的条目复制到 MCP 客户端配置，把每处 `C:/path/to/godot-agent-engine` 替换为仓库绝对路径，再按客户端要求重启或重新加载。本仓库不会自动修改全局客户端配置。
 
 `godot` 条目通过 Node 启动已固定版本的上游服务，`GODOT_PATH` 指向我们的配套编辑器。纯原生服务程序不能代替它：上游工程工具执行 GDScript 操作，需要编辑器构建。
+
+示例配置和集成检查统一使用完整的 `.agent_editor.exe`，通用工程操作默认选择它。精简的 `.agent_visual.exe` 编辑器仅用于内部预览导入。现有客户端配置需要更新 `GODOT_PATH` 并重载服务后才会切换编辑器。
 
 如需手动启动服务，先将 `GODOT_PATH` 设为编辑器绝对路径，再运行：
 
@@ -38,7 +41,7 @@ MCP 使用 STDIO，仅在终端启动不会发出工具调用。`verify_external
 
 ## 验证与升级
 
-`verify_external_mcp.py` 通过 MCP SDK 初始化上游服务，检查工具发现及定制编辑器版本，查询临时工程、创建场景、添加带属性节点并另存副本，再由引擎重新加载两个场景以核对内容。不存在的工程必须被拒绝。临时工程及报告均位于已忽略的 `agent/artifacts/`。
+`verify_external_mcp.py` 通过 MCP SDK 初始化上游服务，检查工具发现及定制编辑器版本，查询临时工程、创建 2D/3D 场景、添加带属性节点并另存副本，再由引擎重载核对，包括三维刚体。不存在的工程必须被拒绝。临时工程及报告均位于已忽略的 `agent/artifacts/`。
 
 此检查只覆盖实际调用的工程流程，不代表全部上游工具、编辑器图形自动化或任意 Godot 工程均已兼容。原生扩展继续通过 `verify_mcp.py` 及其他[验证脚本](validation.zh.md)检查。
 

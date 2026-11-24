@@ -63,6 +63,22 @@ Build the visual executable and matching importer separately:
 
 Executables use fixed paths under the repository's `bin/`, with `.agent.exe` and `.agent_visual.exe` suffixes. The native service supports headless operation. Image previews require a Windows graphical session; an off-screen window still requires a graphical environment.
 
+## Game development editor
+
+```powershell
+.venv\Scripts\python.exe agent/tools/build_editor.py
+```
+
+This separate profile enables the default modules, 3D and real 2D/3D physics, with Agent support. It builds `bin/godot.windows.editor.x86_64.agent_editor.exe` and its console launcher. Direct3D 12, ANGLE and AccessKit are disabled in this profile to avoid optional SDK dependencies; Vulkan and OpenGL remain enabled. This is the regular native editor, not the .NET editor.
+
+The build command verifies editor import, scene save/reload, gravity and floor collisions in both dimensions, and Agent STDIO startup/shutdown before packaging. The ZIP under `agent/artifacts/editor/` includes both executables, licenses, hashes, build options and verification results. Temporary verification projects stay under ignored artifacts. Game export templates are separate and are not included in this editor package.
+
+Routine build verification runs headlessly. The optional `verify_editor.py --graphical` startup check requires a Windows graphical session and runs only when explicitly selected.
+
+Use `agent/tools/verify_editor.py` to repeat the checks without rebuilding. The `.agent_visual` editor remains a matching importer for the lightweight preview worker; it is not the full game-development profile.
+
+Maintainers can use [Build-profile checks](docs/capabilities.md) for regression diagnosis. Normal MCP use selects the complete editor from the sample configuration; no separate manual preflight is required.
+
 ## Owned objects
 
 The native `object.*` API creates detached Node/Node2D graphs, validates property writes, manages parent/child relationships, and releases subtrees. See [Owned objects](docs/objects.md) for parameters, codecs, errors, and examples. MCP clients use the thin `engine_objects` tool; it delegates execution and validation to the same native API. This does not edit a live project.

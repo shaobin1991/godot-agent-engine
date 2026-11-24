@@ -4,10 +4,18 @@
 
 检查命令在仓库根目录执行，构建和依赖安装见[使用说明](../README.zh.md)。当前源码基线见 [baseline.json](../baseline.json)。
 
+## 后台执行
+
+图像检查优先使用离屏视口截图，逻辑检查使用 `--headless`。常规验证不展示编辑器或游戏窗口，不占用焦点。需要确认初始化、截图和退出全过程都不展示窗口；将 OpenGL 窗口移到桌面之外，不足以证明启动时不会闪现。尚未确认时，图像检查保留为待验证，继续独立的 headless 检查。
+
+执行前检查所调用的辅助脚本和构建脚本。`verify_editor.py` 默认使用 headless 执行启动、导入、物理和 Agent 检查，`build_editor.py` 沿用该默认行为。可选的 `python agent/tools/verify_editor.py --graphical` 图形启动检查单独运行，仅在明确要求时选择。Headless 成功退出或空白图像不能代替真实渲染像素证据。
+
 ## 检查范围
 
 | 检查 | 入口 | 验证内容 |
 |---|---|---|
+| 能力预检 | `verify_engine_preflight.py` | 三个构建档位、类/物理差异、非法要求、缺失与未验证模板 |
+| 标准编辑器 | `verify_editor.py` | 导入与纹理产物、场景保存/重载、真实 2D/3D 重力和地面碰撞、Agent STDIO 启停 |
 | 临时工程生成 | `verify_runtime_projects.py` | 配置生成与可重复性、保留已有设置、预览工作区隔离及非法工作区拒绝 |
 | 原生服务 | `verify_native.py`、`verify_event_loop.py`、`verify_tasks.py` | 协议边界、生命周期、事件唤醒、正常帧路径、任务队列与取消 |
 | 传输一致性 | `verify_stdio.py`、`verify_websocket.py` | STDIO/TCP/WebSocket 响应、断连、关闭与错误处理 |

@@ -63,6 +63,22 @@ bin\godot.windows.template_debug.x86_64.agent.console.exe --headless --path agen
 
 可执行文件固定在仓库 `bin/` 下，后缀分别为 `.agent.exe`、`.agent_visual.exe`。原生服务支持 headless；图像预览需要 Windows 图形会话，屏幕外窗口不代表真正无窗口 GPU 渲染。
 
+## 标准功能编辑器
+
+```powershell
+.venv\Scripts\python.exe agent/tools/build_editor.py
+```
+
+这个独立构建档位启用默认模块、3D 和真实的 2D/3D 物理，并保留 Agent 能力。产物为 `bin/godot.windows.editor.x86_64.agent_editor.exe` 及对应的 console 启动器。为避免可选 SDK 依赖，该档位关闭 Direct3D 12、ANGLE 和 AccessKit，保留 Vulkan 与 OpenGL。这是常规原生编辑器，不是 .NET 编辑器。
+
+构建命令在打包前验证编辑器导入、场景保存/重载、两种维度的重力与地面碰撞，以及 Agent STDIO 启停。`agent/artifacts/editor/` 下的 ZIP 包含两个可执行文件、许可证、哈希、构建选项和验证结果。临时验证工程仅保存在已忽略的产物目录。游戏导出模板单独构建，不包含在这个编辑器包中。
+
+常规构建验证使用 headless。可选的 `verify_editor.py --graphical` 图形启动检查需要 Windows 图形会话，仅在明确选择时运行。
+
+可运行 `agent/tools/verify_editor.py` 重复检查，无需重新编译。`.agent_visual` 编辑器继续作为精简预览 worker 的配套导入器，与完整游戏开发档位区分。
+
+维护者可用[构建档位检查](docs/capabilities.zh.md)进行回归诊断。正常 MCP 使用按示例配置选择完整编辑器，不需要额外手动预检。
+
 ## 受控对象
 
 原生 `object.*` API 可创建独立的 Node/Node2D 图结构，校验属性写入、管理父子关系并释放子树。参数、类型编码、错误与示例见[受控对象](docs/objects.zh.md)。MCP 客户端使用薄工具 `engine_objects`，执行和校验仍交给同一套原生 API。该接口不编辑活动工程。
