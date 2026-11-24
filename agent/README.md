@@ -79,6 +79,8 @@ Use `agent/tools/verify_editor.py` to repeat the checks without rebuilding. The 
 
 Maintainers can use [Build-profile checks](docs/capabilities.md) for regression diagnosis. Normal MCP use selects the complete editor from the sample configuration; no separate manual preflight is required.
 
+For validated single-file project resource edits, see [Resource publication](docs/resources.md).
+
 ## Owned objects
 
 The native `object.*` API creates detached Node/Node2D graphs, validates property writes, manages parent/child relationships, and releases subtrees. See [Owned objects](docs/objects.md) for parameters, codecs, errors, and examples. MCP clients use the thin `engine_objects` tool; it delegates execution and validation to the same native API. This does not edit a live project.

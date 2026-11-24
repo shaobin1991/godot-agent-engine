@@ -187,6 +187,7 @@ async def main():
         for n in [
             "tools/prepare_project_preview.py",
             "tools/preview_snapshot.py",
+            "tools/project_files.py",
             "tools/project_visual_client.py",
             "tools/mcp_server.py",
             "tools/project_capabilities.py",

@@ -79,6 +79,8 @@ bin\godot.windows.template_debug.x86_64.agent.console.exe --headless --path agen
 
 维护者可用[构建档位检查](docs/capabilities.zh.md)进行回归诊断。正常 MCP 使用按示例配置选择完整编辑器，不需要额外手动预检。
 
+工程资源的单文件验证与发布见[资源发布](docs/resources.zh.md)。
+
 ## 受控对象
 
 原生 `object.*` API 可创建独立的 Node/Node2D 图结构，校验属性写入、管理父子关系并释放子树。参数、类型编码、错误与示例见[受控对象](docs/objects.zh.md)。MCP 客户端使用薄工具 `engine_objects`，执行和校验仍交给同一套原生 API。该接口不编辑活动工程。

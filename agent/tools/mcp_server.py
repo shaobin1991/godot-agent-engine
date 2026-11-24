@@ -16,6 +16,8 @@ from prepare_project_preview import prepare as prepare_project
 from preview_snapshot import status as snapshot_status
 from project_visual_client import ProjectVisualClient
 from pydantic import StrictBool, StrictInt
+from resource_transaction import publish as publish_resource
+from runtime_projects import ROOT
 from stdio_client import StdioClient
 from visual_client import VisualClient
 
@@ -67,6 +69,29 @@ async def lifespan(server):
 
 
 mcp = FastMCP("Local Godot Experiment", lifespan=lifespan)
+
+
+@mcp.tool()
+def engine_publish_resource(
+    project_path: str, resource: str, content: str, expected_sha256: str | None = None
+) -> dict[str, Any]:
+    """Validate and atomically publish one .tscn/.tres in an explicit trusted project.
+
+    The resource uses a res:// path with an existing parent. Supply its current
+    SHA256 to replace it, or null to create a new file. Validation loads/saves/reloads
+    an isolated project copy; trusted project/tool code may run. Existing dependencies
+    must resolve inside that copy. This does not coordinate with an open GUI editor.
+    """
+    return cast(
+        dict[str, Any],
+        publish_resource(
+            project_path,
+            resource,
+            content,
+            expected_sha256,
+            ROOT.parent / "bin/godot.windows.editor.x86_64.agent_editor.exe",
+        ),
+    )
 
 
 @mcp.tool()

@@ -39,6 +39,8 @@ The native adapter uses the Python MCP SDK and owns its native service subproces
 
 The upstream server writes to the project path supplied in tool arguments. Configure and use it as a trusted local editing tool. It does not inherit the native adapter's preview-copy isolation or object policy.
 
+The native adapter also exposes `engine_publish_resource` for validated single-file `.tscn`/`.tres` publication into an explicit trusted project, with expected-hash checks and isolated validation. See [Resource publication](resources.md) for inputs, writer coordination and limits.
+
 ## Verification and updates
 
 `verify_external_mcp.py` initializes the upstream server through the MCP SDK, checks tool discovery and the custom editor version, inspects a temporary project, creates 2D/3D scenes, adds nodes with properties, and saves a copy. The scenes are then reloaded by the engine to verify their contents, including a 3D rigid body. A missing project must be rejected. Temporary project files and reports stay under ignored `agent/artifacts/`.

@@ -40,6 +40,7 @@ async def main():
         listed = await client.list_tools()
         names = {entry.name for entry in listed.tools}
         assert names == {
+            "engine_publish_resource",
             "engine_version",
             "engine_objects",
             "fixture_state",
