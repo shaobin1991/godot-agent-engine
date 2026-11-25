@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import os
 import queue
 import subprocess
 import threading
@@ -11,15 +12,18 @@ import uuid
 from paths import ENGINE_ROOT, VISUAL_PROJECT, ensure_visual_cache
 from verify_native import ROOT
 
-VISUAL_BINARY = ENGINE_ROOT / "bin/godot.windows.template_debug.x86_64.agent_visual.exe"
+VISUAL_BINARY = ENGINE_ROOT / "bin/godot.windows.editor.x86_64.agent_editor.exe"
 
 
 class VisualClient:
     def __init__(self):
         if not VISUAL_BINARY.exists():
             raise RuntimeError(
-                "Build preview renderer first: python agent/tools/build_visual.py from the repository root"
+                "Build the full Agent editor first: python agent/tools/build_editor.py from the repository root"
             )
+        from project_capabilities import require_offscreen
+
+        require_offscreen(VISUAL_BINARY)
         ensure_visual_cache()
         self.log = (ROOT / "artifacts/visual-worker.stderr.log").open("wb")
         self.process = subprocess.Popen(
@@ -36,8 +40,6 @@ class VisualClient:
                 "--disable-render-loop",
                 "--max-fps",
                 "60",
-                "--position",
-                "-32000,-32000",
                 "--audio-driver",
                 "Dummy",
             ],
@@ -45,6 +47,7 @@ class VisualClient:
             stdout=subprocess.PIPE,
             stderr=self.log,
             creationflags=subprocess.CREATE_NO_WINDOW,
+            env={**os.environ, "GODOT_AGENT_OFFSCREEN": "1"},
         )
         self.lines = queue.Queue()
         self.worker_id = uuid.uuid4().hex

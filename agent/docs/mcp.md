@@ -18,7 +18,7 @@ Copy the entries in [servers.example.json](../mcp/servers.example.json) into you
 
 The `godot` entry launches the pinned upstream server with Node. `GODOT_PATH` selects our matching editor executable. The pure native service executable is not a replacement: upstream project tools run GDScript operations and need the editor build.
 
-The sample configuration and integration check use the full `.agent_editor.exe` build. General project operations use this editor by default. The lightweight `.agent_visual.exe` editor is an internal preview importer. Existing client configurations must update `GODOT_PATH` and reload the server to change editors.
+The sample configuration and integration check use the full `.agent_editor.exe` build. General project operations use this editor by default. Preview import and rendering also select the full editor, preserving the same version and asset/physics modules. Existing client configurations must update `GODOT_PATH` and reload the server to change editors.
 
 For manual server startup, set `GODOT_PATH` to the editor's absolute path, then run:
 

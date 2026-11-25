@@ -10,6 +10,8 @@
 
 执行前检查所调用的辅助脚本和构建脚本。`verify_editor.py` 默认使用 headless 执行启动、导入、物理和 Agent 检查，`build_editor.py` 沿用该默认行为。可选的 `python agent/tools/verify_editor.py --graphical` 图形启动检查单独运行，仅在明确要求时选择。Headless 成功退出或空白图像不能代替真实渲染像素证据。
 
+`verify_offscreen.py` 在恢复渲染器主线程前安装按进程过滤的 Windows 事件监控，检查直到退出的窗口创建、显示、焦点事件及可见性，并独立核对 PNG 像素。预览 worker 使用显式启用的原生后台策略，仍需要受支持的 Windows 图形驱动；候选版本首次验证应在非活动桌面中执行，确认不会显示后再用于常规桌面。
+
 ## 检查范围
 
 | 检查 | 入口 | 验证内容 |

@@ -51,17 +51,16 @@ bin\godot.windows.template_debug.x86_64.agent.console.exe --headless --path agen
 .venv\Scripts\python.exe agent/tools/rpc_client.py --method server.shutdown
 ```
 
-视觉程序和配套导入器分别构建：
+预览导入与渲染统一构建完整编辑器：
 
 ```powershell
-.venv\Scripts\python.exe agent/tools/build_visual.py
-.venv\Scripts\python.exe agent/tools/build_visual.py --editor
+.venv\Scripts\python.exe agent/tools/build_editor.py
 .venv\Scripts\python.exe agent/tools/verify_import.py
 .venv\Scripts\python.exe agent/tools/verify_visual.py
 .venv\Scripts\python.exe agent/tools/verify_visual_cases.py
 ```
 
-可执行文件固定在仓库 `bin/` 下，后缀分别为 `.agent.exe`、`.agent_visual.exe`。原生服务支持 headless；图像预览需要 Windows 图形会话，屏幕外窗口不代表真正无窗口 GPU 渲染。
+可执行文件固定在仓库 `bin/` 下：原生服务使用 `.agent.exe`，工程工具与预览使用 `.agent_editor.exe`。逻辑检查支持 headless；实际图像捕获需要受支持的 Windows OpenGL 驱动。
 
 ## 标准功能编辑器
 
@@ -75,7 +74,7 @@ bin\godot.windows.template_debug.x86_64.agent.console.exe --headless --path agen
 
 常规构建验证使用 headless。可选的 `verify_editor.py --graphical` 图形启动检查需要 Windows 图形会话，仅在明确选择时运行。
 
-可运行 `agent/tools/verify_editor.py` 重复检查，无需重新编译。`.agent_visual` 编辑器继续作为精简预览 worker 的配套导入器，与完整游戏开发档位区分。
+可运行 `agent/tools/verify_editor.py` 重复检查，无需重新编译。预览导入与渲染使用完整的 `.agent_editor`；`build_visual.py` 仅保留为维护者诊断使用的可选精简构建档位。
 
 维护者可用[构建档位检查](docs/capabilities.zh.md)进行回归诊断。正常 MCP 使用按示例配置选择完整编辑器，不需要额外手动预检。
 
@@ -89,7 +88,7 @@ bin\godot.windows.template_debug.x86_64.agent.console.exe --headless --path agen
 
 RPC 方法 `tasks.submit`、`tasks.get`、`tasks.stats`、`tasks.cancel` 和 `tasks.release` 用于管理异步诊断任务。提交时可使用 `agent/examples/tasks-delay.json`，后续通过返回的任务 ID 查询、取消或释放。工作线程与客户端查询并行，队列内诊断任务逐个执行，最多 8 个待执行任务和 32 条保留记录；任务完成后释放记录以回收容量。
 
-预览工作进程按需将画面渲染到视口纹理，通过管道返回 PNG。自动渲染已关闭，窗口置于可见桌面之外且不抢焦点。该离屏路径仍需要 Windows OpenGL 图形会话。
+预览工作进程按需将画面渲染到视口纹理，通过管道返回 PNG。自动渲染已关闭，启动前启用原生后台窗口策略，阻止窗口显示或激活；仍需要受支持的 Windows OpenGL 驱动。
 
 ## 工程场景预览
 
@@ -118,3 +117,8 @@ MCP 客户端先调用 `project_preview_refresh`，再调用 `project_preview`�
 `agent/artifacts/`、`.venv/`、`bin/` 和导入缓存不提交。调用路径与组件职责见[实现架构](docs/architecture.zh.md)，检查范围见[验证说明](docs/validation.zh.md)。
 
 本项目基于 Godot，独立维护，与 Godot Foundation 无隶属关系。保留上游许可证及版权声明；Agent 层原始许可证见 [LICENSE](LICENSE)。
+
+
+## Windows 后台渲染
+
+预览 worker 使用配套完整 Editor，在启动前设置 `GODOT_AGENT_OFFSCREEN=1`。显式启用的原生策略从初始化开始阻止引擎窗口显示或激活，不再依赖屏幕外坐标。需要受支持的 Windows OpenGL 驱动；不具备 `OS.has_feature("agent_offscreen")` 的旧二进制会在无界面预检阶段被拒绝，不启动渲染器。运行 `python agent/tools/verify_offscreen.py` 可在主线程恢复前安装窗口事件监控，检查创建、显示、焦点、真实 PNG 像素及退出。本功能不隔离可信工程脚本自行启动的外部应用。

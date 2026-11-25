@@ -10,6 +10,8 @@ Prefer off-screen viewport capture for image checks and `--headless` for logic c
 
 Inspect invoked helpers and build scripts before running them. `verify_editor.py` defaults to headless startup, import, physics and Agent checks; `build_editor.py` inherits that default. The optional `python agent/tools/verify_editor.py --graphical` startup check is separate and runs only when requested. Headless exit success or a blank image cannot substitute for rendered-pixel evidence.
 
+`verify_offscreen.py` installs a process-filtered Windows event hook before resuming the renderer primary thread, observes native create/show/focus events through shutdown, polls visibility, and independently checks PNG pixels. Preview workers use the opt-in native offscreen policy; a supported Windows graphics driver is still required. Run the first candidate check on an inactive desktop until its no-show behavior is established.
+
 ## Check coverage
 
 | Area | Entry points | Coverage |

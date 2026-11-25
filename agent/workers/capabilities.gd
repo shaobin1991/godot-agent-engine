@@ -13,5 +13,5 @@ func _initialize() -> void:
 		if not classes[name]:
 			missing.append(name)
 	print("AGENT_CAPABILITIES:" + JSON.stringify({"classes": classes, "missing": missing,
-		"engine": Engine.get_version_info()}))
+		"engine": Engine.get_version_info(), "offscreen_windows": OS.has_feature("agent_offscreen")}))
 	quit(0 if missing.is_empty() else 2)

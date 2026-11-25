@@ -18,7 +18,7 @@ npm ci --prefix agent/mcp --ignore-scripts
 
 `godot` 条目通过 Node 启动已固定版本的上游服务，`GODOT_PATH` 指向我们的配套编辑器。纯原生服务程序不能代替它：上游工程工具执行 GDScript 操作，需要编辑器构建。
 
-示例配置和集成检查统一使用完整的 `.agent_editor.exe`，通用工程操作默认选择它。精简的 `.agent_visual.exe` 编辑器仅用于内部预览导入。现有客户端配置需要更新 `GODOT_PATH` 并重载服务后才会切换编辑器。
+示例配置和集成检查统一使用完整的 `.agent_editor.exe`，通用工程操作默认选择它。预览导入和渲染也使用完整编辑器，保持版本及资源、物理模块一致。现有客户端配置需要更新 `GODOT_PATH` 并重载服务后才会切换编辑器。
 
 如需手动启动服务，先将 `GODOT_PATH` 设为编辑器绝对路径，再运行：
 

@@ -51,17 +51,16 @@ Query it and shut it down cleanly from another terminal:
 .venv\Scripts\python.exe agent/tools/rpc_client.py --method server.shutdown
 ```
 
-Build the visual executable and matching importer separately:
+Build the full Editor for both preview import and rendering:
 
 ```powershell
-.venv\Scripts\python.exe agent/tools/build_visual.py
-.venv\Scripts\python.exe agent/tools/build_visual.py --editor
+.venv\Scripts\python.exe agent/tools/build_editor.py
 .venv\Scripts\python.exe agent/tools/verify_import.py
 .venv\Scripts\python.exe agent/tools/verify_visual.py
 .venv\Scripts\python.exe agent/tools/verify_visual_cases.py
 ```
 
-Executables use fixed paths under the repository's `bin/`, with `.agent.exe` and `.agent_visual.exe` suffixes. The native service supports headless operation. Image previews require a Windows graphical session; an off-screen window still requires a graphical environment.
+Executables use fixed paths under the repository's `bin/`: `.agent.exe` for the native service and `.agent_editor.exe` for project tools and previews. Logic checks support headless operation; real image capture requires a supported Windows OpenGL driver.
 
 ## Game development editor
 
@@ -75,7 +74,7 @@ The build command verifies editor import, scene save/reload, gravity and floor c
 
 Routine build verification runs headlessly. The optional `verify_editor.py --graphical` startup check requires a Windows graphical session and runs only when explicitly selected.
 
-Use `agent/tools/verify_editor.py` to repeat the checks without rebuilding. The `.agent_visual` editor remains a matching importer for the lightweight preview worker; it is not the full game-development profile.
+Use `agent/tools/verify_editor.py` to repeat the checks without rebuilding. Preview import and rendering use the full `.agent_editor` build. `build_visual.py` remains an optional reduced build profile for maintainer diagnostics.
 
 Maintainers can use [Build-profile checks](docs/capabilities.md) for regression diagnosis. Normal MCP use selects the complete editor from the sample configuration; no separate manual preflight is required.
 
@@ -89,7 +88,7 @@ The native `object.*` API creates detached Node/Node2D graphs, validates propert
 
 The RPC methods `tasks.submit`, `tasks.get`, `tasks.stats`, `tasks.cancel`, and `tasks.release` manage asynchronous diagnostic tasks. Use `agent/examples/tasks-delay.json` with `tasks.submit` and the returned task ID with the lifecycle methods. The worker runs concurrently with client queries; it executes queued diagnostic tasks one at a time, with eight pending slots and 32 retained records. Release completed task records to reclaim capacity.
 
-Preview workers render into viewport textures on demand and return PNG data through pipes. They disable automatic rendering and place their windows outside the visible desktop without taking focus. This off-screen path still requires a Windows OpenGL graphical session.
+Preview workers render into viewport textures on demand and return PNG data through pipes. They disable automatic rendering and enable the native Agent offscreen window policy before process startup. A Windows OpenGL driver is still required.
 
 ## Project scene previews
 
@@ -116,3 +115,8 @@ The matching editor imports a candidate copy using `--import`; exit status, erro
 Keep `agent/artifacts/`, `.venv/`, `bin/`, and import caches out of Git. See [Architecture](docs/architecture.md) for call paths and component responsibilities, and [Validation](docs/validation.md) for check coverage.
 
 This independently maintained project is based on Godot and is not affiliated with the Godot Foundation. Upstream licenses and copyright notices are preserved. See [LICENSE](LICENSE) for the original agent layer license.
+
+
+## Hidden Windows rendering
+
+Preview workers use the matching full Editor, with `GODOT_AGENT_OFFSCREEN=1` set before startup. The opt-in native policy prevents engine-owned windows from becoming visible or activating, including startup; offscreen-position arguments are no longer used. A supported Windows OpenGL driver is required. Old binaries lacking `OS.has_feature("agent_offscreen")` are rejected by a headless probe before any renderer starts. Run `python agent/tools/verify_offscreen.py` to monitor window creation/show/focus events from a suspended startup and verify real PNG pixels through shutdown. This does not sandbox trusted project scripts or external applications.

@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import msvcrt
+import os
 import shutil
 import subprocess
 import time
@@ -14,7 +15,7 @@ from verify_native import ROOT
 
 SOURCE = PROJECT_SOURCE
 STAGE = PREVIEW_WORKSPACE / "project"
-EDITOR = ENGINE_ROOT / "bin/godot.windows.editor.x86_64.agent_visual.exe"
+EDITOR = ENGINE_ROOT / "bin/godot.windows.editor.x86_64.agent_editor.exe"
 
 
 def owned(path):
@@ -55,8 +56,6 @@ def _smoke(candidate):
             "gl_compatibility",
             "--rendering-driver",
             "opengl3",
-            "--position",
-            "-32000,-32000",
             "--audio-driver",
             "Dummy",
             "--disable-render-loop",
@@ -67,6 +66,7 @@ def _smoke(candidate):
         capture_output=True,
         timeout=45,
         creationflags=subprocess.CREATE_NO_WINDOW,
+        env={**os.environ, "GODOT_AGENT_OFFSCREEN": "1"},
     )
     (ROOT / "artifacts/project-candidate-smoke.log").write_bytes(result.stderr)
     frames = [line for line in result.stdout.splitlines() if line.startswith(b"AGENT_PREVIEW:")]
@@ -88,11 +88,11 @@ def prepare(import_with_editor=False, verbose=True):
 
 
 def _prepare(import_with_editor):
-    from project_capabilities import REQUIREMENTS, require
+    from project_capabilities import REQUIREMENTS, require, require_offscreen
     from visual_client import VISUAL_BINARY
 
     start = time.perf_counter()
-    capability_reports = [require(VISUAL_BINARY)]
+    capability_reports = [require_offscreen(VISUAL_BINARY)]
     if import_with_editor:
         capability_reports.append(require(EDITOR))
         first, second = (item["engine"] for item in capability_reports)

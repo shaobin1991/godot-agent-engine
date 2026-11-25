@@ -199,7 +199,8 @@ def project_preview(
 ) -> list[TextContent | ImageContent]:
     """Render a .tscn from the configured isolated project copy and return PNG.
 
-    Scene processing is disabled after instantiation. Requires a graphical session.
+    Scene processing is disabled after instantiation. Uses an Agent-hidden Windows
+    drawable and the matching full editor; requires a supported graphics driver.
     This runs trusted project initialization code; it is not a sandbox or a simulation step.
     """
     global project

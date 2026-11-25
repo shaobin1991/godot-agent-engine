@@ -41,7 +41,7 @@ The upstream baseline is recorded in [agent/baseline.json](agent/baseline.json).
 
 Generated ClassDB bindings cover allowlisted read-only singleton calls. The separate owned object API supports detached Node/Node2D graphs and selected properties. Snapshots still cover only the two-node experiment, excluding owned object graphs and complete game state. The fixed UI can be verified independently.
 
-Off-screen rendering currently uses OpenGL with a window positioned outside the visible desktop and requires a Windows graphical session. Native live-project editing, general resource transactions, physics stepping, full scene restoration, and a model planner are not currently provided. Project previews instantiate trusted scenes and disable their processing; they do not provide simulation or application-specific state construction.
+Off-screen rendering uses a hidden native OpenGL drawable: the opt-in Agent policy prevents engine-owned windows from displaying or activating from startup through shutdown. A supported Windows graphics driver is required. Native live-project editing, general resource transactions, physics stepping, full scene restoration, and a model planner are not currently provided. Project previews instantiate trusted scenes and disable their processing; they do not provide simulation or application-specific state construction.
 
 ## Upstream and licensing
 

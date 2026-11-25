@@ -127,7 +127,7 @@ async def main():
                 "requirements-agent-lock.txt",
             ]
         },
-        build_log_sha256=hashlib.sha256((ROOT / "artifacts/build-visual.log").read_bytes()).hexdigest(),
+        build_log_sha256=hashlib.sha256((ROOT / "artifacts/editor/build.log").read_bytes()).hexdigest(),
         captures=results,
         checks=[
             "inline text and PNG in same MCP response",
@@ -135,7 +135,7 @@ async def main():
             "25/75/25 pixel checks and stable restored image",
             "strict input rejection",
         ],
-        scope="Fixed UI only; offscreen-positioned Windows OpenGL window, not headless GPU or arbitrary project",
+        scope="Fixed UI only; Agent-hidden Windows OpenGL drawable; no headless GPU or arbitrary project acceptance",
     )
     report["native_sources_sha256"] = {
         str(p.relative_to(ENGINE_ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()

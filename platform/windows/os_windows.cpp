@@ -52,6 +52,8 @@
 #include "servers/rendering/rendering_server.h"
 #include "servers/text/text_server.h"
 
+#include "modules/agent_runtime/agent_offscreen_windows.h"
+
 #include <avrt.h>
 #include <bcrypt.h>
 #include <direct.h>
@@ -245,6 +247,11 @@ BOOL WINAPI HandlerRoutine(_In_ DWORD dwCtrlType) {
 }
 
 void OS_Windows::alert(const String &p_alert, const String &p_title) {
+	if (AgentOffscreenWindows::enabled()) {
+		ERR_PRINT(p_title + ": " + p_alert);
+		return;
+	}
+
 	MessageBoxW(nullptr, (LPCWSTR)(p_alert.utf16().get_data()), (LPCWSTR)(p_title.utf16().get_data()), MB_OK | MB_ICONEXCLAMATION | MB_TASKMODAL);
 }
 
@@ -2537,6 +2544,12 @@ String OS_Windows::get_unique_id() const {
 }
 
 bool OS_Windows::_check_internal_feature_support(const String &p_feature) {
+#ifdef MODULE_AGENT_RUNTIME_ENABLED
+	if (p_feature == "agent_offscreen") {
+		return true;
+	}
+#endif
+
 	if (p_feature == "system_fonts") {
 		return dwrite_init;
 	}

@@ -91,7 +91,7 @@ async def main():
         rejected=rejected,
         post_rejection_state_and_image="unchanged",
         png_transport="engine SHA256 equals MCP-decoded image SHA256 for every successful call",
-        limitation="fixed 480x270 SubViewport, screen-off-position Windows window; no onscreen/headless comparison or LLM host acceptance",
+        limitation="fixed 480x270 SubViewport on an Agent-hidden Windows drawable; no headless GPU or LLM host acceptance",
         inputs_sha256={
             name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
             for name in [

@@ -12,7 +12,6 @@ var revision := 0
 
 func _initialize() -> void:
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)
-	DisplayServer.window_set_position(Vector2i(-32000, -32000))
 	viewport = SubViewport.new()
 	viewport.size = Vector2i(480, 270)
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED

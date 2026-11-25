@@ -54,6 +54,13 @@ def require(binary, requirements=None):
     return result
 
 
+def require_offscreen(binary, requirements=None):
+    result = require(binary, requirements)
+    if not result.get("offscreen_windows"):
+        raise RuntimeError("Rebuild the Agent renderer: this binary cannot prevent visible windows during startup")
+    return result
+
+
 if __name__ == "__main__":
     from prepare_project_preview import EDITOR
 

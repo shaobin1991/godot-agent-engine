@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import os
 import queue
 import subprocess
 import threading
@@ -12,7 +13,7 @@ from pathlib import Path
 from paths import PREVIEW_SCENE, PROJECT_SOURCE, validate_preview
 from prepare_project_preview import STAGE, acquire_project
 from preview_snapshot import changes, materialize, status
-from project_capabilities import require
+from project_capabilities import require_offscreen
 from verify_native import ROOT
 from visual_client import VISUAL_BINARY
 
@@ -40,7 +41,7 @@ class ProjectVisualClient:
             or self.manifest.get("default_scene") != PREVIEW_SCENE
         ):
             raise RuntimeError("Preview configuration changed; refresh the snapshot before launching")
-        require(VISUAL_BINARY, self.manifest["required_classes"])
+        require_offscreen(VISUAL_BINARY, self.manifest["required_classes"])
         self.runtime = materialize(STAGE, self.manifest)
         self.log_path = ROOT / "artifacts/project-worker.stderr.log"
         self.log = self.log_path.open("wb")
@@ -55,8 +56,6 @@ class ProjectVisualClient:
                 "gl_compatibility",
                 "--rendering-driver",
                 "opengl3",
-                "--position",
-                "-32000,-32000",
                 "--audio-driver",
                 "Dummy",
                 "--disable-render-loop",
@@ -67,6 +66,7 @@ class ProjectVisualClient:
             stdout=subprocess.PIPE,
             stderr=self.log,
             creationflags=subprocess.CREATE_NO_WINDOW,
+            env={**os.environ, "GODOT_AGENT_OFFSCREEN": "1"},
         )
         self.worker_id = uuid.uuid4().hex
         self.revision = 0
