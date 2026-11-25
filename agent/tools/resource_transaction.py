@@ -14,6 +14,7 @@ from typing import Any
 
 from project_files import collect, digest
 from runtime_projects import ROOT
+from trace_journal import journal
 
 MAX_BYTES = 2 * 1024 * 1024
 
@@ -65,6 +66,7 @@ def publish(project, resource, content, expected_sha256, editor) -> dict[str, An
         files = collect(project)
         editor_hash = digest(editor)
         with tempfile.TemporaryDirectory(prefix="candidate-", dir=output) as directory:
+            journal.emit("copy")
             workspace = Path(directory).resolve()
             candidate = workspace / "project"
             for name, expected in files.items():
@@ -91,6 +93,7 @@ def publish(project, resource, content, expected_sha256, editor) -> dict[str, An
                 original="res://" + original.relative_to(candidate).as_posix() if original.is_file() else "",
             )
             try:
+                journal.emit("validate")
                 result = subprocess.run(
                     [
                         str(editor),
@@ -130,6 +133,7 @@ def publish(project, resource, content, expected_sha256, editor) -> dict[str, An
                 raise RuntimeError("Resource destination changed during validation")
             temporary = None
             try:
+                journal.emit("publish")
                 with tempfile.NamedTemporaryFile(
                     prefix=".agent-resource-", suffix=target.suffix, dir=target.parent, delete=False
                 ) as file:
@@ -140,6 +144,7 @@ def publish(project, resource, content, expected_sha256, editor) -> dict[str, An
                 if target.resolve() != target or digest(target) != expected_sha256:
                     raise RuntimeError("Resource changed before publication; original retained")
                 os.replace(temporary, target)
+                journal.emit("committed")
             finally:
                 if temporary is not None:
                     temporary.unlink(missing_ok=True)

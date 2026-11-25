@@ -9,8 +9,10 @@ import shutil
 import subprocess
 import time
 
+from engine_workspace import EngineWorkspace
 from paths import ENGINE_ROOT, PREVIEW_SCENE, PREVIEW_WORKSPACE, PROJECT_SOURCE
 from preview_snapshot import collect
+from trace_journal import journal
 from verify_native import ROOT
 
 SOURCE = PROJECT_SOURCE
@@ -120,6 +122,7 @@ def _prepare(import_with_editor):
     old_manifest = manifest_path.read_bytes() if manifest_path.exists() else None
     try:
         copy_start = time.perf_counter()
+        journal.emit("copy")
         for name, h in files.items():
             target = candidate / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -130,17 +133,19 @@ def _prepare(import_with_editor):
         copy_ms = (time.perf_counter() - copy_start) * 1000
         import_start = time.perf_counter()
         if import_with_editor:
+            journal.emit("import")
             imported = candidate / ".godot/imported"
             owned(imported)
             if imported.exists():
                 shutil.rmtree(imported)
-            with (ROOT / "artifacts/project-import.log").open("wb") as log:
+            with EngineWorkspace(EDITOR) as worker, (ROOT / "artifacts/project-import.log").open("wb") as log:
                 result = subprocess.run(
-                    [str(EDITOR), "--headless", "--editor", "--path", str(candidate), "--import"],
+                    [str(worker.binary), "--headless", "--editor", "--path", str(candidate), "--import"],
                     stdout=log,
                     stderr=log,
                     timeout=120,
                     creationflags=subprocess.CREATE_NO_WINDOW,
+                    env=worker.env,
                 )
             import_log = (ROOT / "artifacts/project-import.log").read_text(encoding="utf-8", errors="replace")
             if result.returncode or "ERROR:" in import_log or "Scan thread aborted" in import_log:
@@ -149,6 +154,7 @@ def _prepare(import_with_editor):
                 )
         import_ms = (time.perf_counter() - import_start) * 1000
         smoke_start = time.perf_counter()
+        journal.emit("render_validation")
         _smoke(candidate)
         smoke_ms = (time.perf_counter() - smoke_start) * 1000
         if collect(SOURCE, False) != {n: h for n, h in files.items() if not n.startswith(".godot/")}:
@@ -181,9 +187,11 @@ def _prepare(import_with_editor):
             backup.parent.mkdir(parents=True, exist_ok=True)
             STAGE.rename(backup)
             moved_old = True
+        journal.emit("publish")
         candidate.rename(STAGE)
         published = True
         temporary.replace(manifest_path)
+        journal.emit("committed")
     except BaseException:
         if published and STAGE.exists():
             shutil.rmtree(STAGE)

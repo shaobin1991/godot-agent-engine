@@ -23,6 +23,7 @@ Inspect invoked helpers and build scripts before running them. `verify_editor.py
 | Transport consistency | `verify_stdio.py`, `verify_websocket.py` | STDIO/TCP/WebSocket responses, disconnection, shutdown, and errors |
 | Bindings | `verify_bindings.py` | Actual signatures, allowlist, types, default arguments, and generated output consistency |
 | Upstream MCP integration | `verify_external_mcp.py` | SDK discovery, custom editor selection, scene creation/edit/save/reload, and missing project rejection |
+| Editing feedback and tracing | `verify_project_workflow.py`, `verify_tracing.py` | Upstream edit/save, actual changed pixels after refresh, failure retention, correlation/cursors, private import workspace and concurrent query responsiveness |
 | Owned objects | `verify_objects.py` | Three transports, strict property codecs, graph invariants, stale/foreign handles, object limit recovery, and shutdown cleanup |
 | Snapshots and MCP | `verify_snapshots.py`, `verify_mcp.py` | Experiment state restoration, tool discovery, strict arguments, and rollback after compound operation failures |
 | Images | `verify_visual.py`, `verify_visual_cases.py` | PNG/MCP data consistency, repeated state, pixel checks, and invalid input |

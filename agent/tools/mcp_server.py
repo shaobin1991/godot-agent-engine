@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
+import functools
+import inspect
+import itertools
 import json
 import threading
+import time
 from contextlib import asynccontextmanager
 from typing import Any, Literal, cast
 
@@ -19,6 +24,7 @@ from pydantic import StrictBool, StrictInt
 from resource_transaction import publish as publish_resource
 from runtime_projects import ROOT
 from stdio_client import StdioClient
+from trace_journal import journal
 from visual_client import VisualClient
 
 backend: StdioClient | None = None
@@ -27,13 +33,23 @@ project: ProjectVisualClient | None = None
 lock = threading.RLock()
 visual_lock = threading.RLock()
 project_lock = threading.RLock()
+request_ids = itertools.count(1)
 
 
 def rpc(method: str, /, **params: Any) -> dict[str, Any]:
     with lock:
         if backend is None:
             raise RuntimeError("Native service is not initialized")
-        response = backend.call(method, params=params)
+        request_id = next(request_ids)
+        started = time.perf_counter()
+        response = backend.call(method, request_id=request_id, params=params)
+        journal.emit(
+            "native",
+            method=method,
+            native_request_id=request_id,
+            duration_ms=round((time.perf_counter() - started) * 1000, 3),
+            error_code=response.get("error", {}).get("code"),
+        )
         if "error" in response:
             raise RuntimeError(json.dumps(response["error"]))
         result = response["result"]
@@ -68,10 +84,46 @@ async def lifespan(server):
                 backend = None
 
 
-mcp = FastMCP("Local Godot Experiment", lifespan=lifespan)
+mcp = FastMCP("Godot Agent Engine", lifespan=lifespan)
+
+
+def traced_tool():
+    def register(function):
+        @functools.wraps(function)
+        async def invoke(*args, **kwargs):
+            trace_id = kwargs.pop("trace_id", None)
+            with journal.scope(function.__name__, mcp.get_context().request_id, trace_id):
+                if inspect.iscoroutinefunction(function):
+                    journal.emit("started")
+                    result = await function(*args, **kwargs)
+                else:
+
+                    def run():
+                        journal.emit("started")
+                        return function(*args, **kwargs)
+
+                    result = await asyncio.to_thread(run)
+                return result
+
+        signature = inspect.signature(function, eval_str=True)
+        correlation = inspect.Parameter("trace_id", inspect.Parameter.KEYWORD_ONLY, default=None, annotation=str | None)
+        cast(Any, invoke).__signature__ = signature.replace(parameters=[*signature.parameters.values(), correlation])
+        return mcp.tool()(invoke)
+
+    return register
 
 
 @mcp.tool()
+def engine_trace_events(cursor: str | None = None, limit: StrictInt = 100) -> dict[str, Any]:
+    """Read bounded request/phase/native-call metadata without arguments or resource contents.
+
+    Return next_cursor on the next call. Cursors expire when overwritten and are
+    specific to this adapter process; start without a cursor after a restart.
+    """
+    return cast(dict[str, Any], journal.read(cursor, limit))
+
+
+@traced_tool()
 def engine_publish_resource(
     project_path: str, resource: str, content: str, expected_sha256: str | None = None
 ) -> dict[str, Any]:
@@ -94,13 +146,13 @@ def engine_publish_resource(
     )
 
 
-@mcp.tool()
+@traced_tool()
 def engine_version() -> dict[str, Any]:
     """Read the actual Godot engine version through the generated binding."""
     return rpc("godot.engine_version")
 
 
-@mcp.tool()
+@traced_tool()
 def engine_objects(
     operation: Literal["describe", "create", "inspect", "set", "attach", "release"],
     params: dict[str, Any] | None = None,
@@ -115,37 +167,37 @@ def engine_objects(
     return rpc("object." + operation, **(params if params is not None else {}))
 
 
-@mcp.tool()
+@traced_tool()
 def fixture_state() -> dict[str, Any]:
     """Read the isolated two-node experiment fixture; not an active project."""
     return rpc("experiment.state")
 
 
-@mcp.tool()
+@traced_tool()
 def fixture_set(value: StrictInt) -> dict[str, Any]:
     """Set fixture metadata, integer -1000000..1000000; no files or active scenes."""
     return rpc("experiment.set", value=value)
 
 
-@mcp.tool()
+@traced_tool()
 def snapshot_create() -> dict[str, Any]:
     """Pack the isolated fixture; at most eight snapshots per adapter process."""
     return rpc("snapshot.create")
 
 
-@mcp.tool()
+@traced_tool()
 def snapshot_restore(snapshot_id: str) -> dict[str, Any]:
     """Reconstruct the isolated fixture from one process-local snapshot."""
     return rpc("snapshot.restore", snapshot_id=snapshot_id)
 
 
-@mcp.tool()
+@traced_tool()
 def snapshot_release(snapshot_id: str) -> dict[str, Any]:
     """Release a snapshot; its ID becomes invalid."""
     return rpc("snapshot.release", snapshot_id=snapshot_id)
 
 
-@mcp.tool()
+@traced_tool()
 def apply_change(value: StrictInt, fail_after_change: StrictBool = False) -> dict[str, Any]:
     """Snapshot, change fixture, optionally simulate failure and roll back, then release.
 
@@ -167,7 +219,7 @@ def apply_change(value: StrictInt, fail_after_change: StrictBool = False) -> dic
         return dict(success=error is None, rolled_back=error is not None, before=before, state=final, error=error)
 
 
-@mcp.tool()
+@traced_tool()
 def ui_preview(title: str = "Agent UI Preview", value: StrictInt = 25) -> list[TextContent | ImageContent]:
     """Modify and render a fixed 480x270 UI, returning metadata and PNG in this response.
 
@@ -191,7 +243,7 @@ def ui_preview(title: str = "Agent UI Preview", value: StrictInt = 25) -> list[T
         ]
 
 
-@mcp.tool()
+@traced_tool()
 def project_preview(
     scene: str = PREVIEW_SCENE,
     width: StrictInt = 640,
@@ -220,7 +272,7 @@ def project_preview(
         ]
 
 
-@mcp.tool()
+@traced_tool()
 def project_preview_refresh(import_with_editor: StrictBool = True) -> dict[str, Any]:
     """Close the preview worker and publish an imported, smoke-tested project copy.
 
@@ -242,7 +294,7 @@ def project_preview_refresh(import_with_editor: StrictBool = True) -> dict[str, 
         )
 
 
-@mcp.tool()
+@traced_tool()
 def project_preview_status() -> dict[str, Any]:
     """Report configured source freshness and published snapshot changes without rendering."""
     with project_lock:
@@ -255,7 +307,7 @@ def project_preview_status() -> dict[str, Any]:
             return cast(dict[str, Any], snapshot_status(STAGE, json.loads(path.read_text(encoding="utf-8"))))
 
 
-@mcp.tool()
+@traced_tool()
 def project_preview_close() -> dict[str, Any]:
     """Close only the owned project preview worker and release its snapshot lease."""
     global project

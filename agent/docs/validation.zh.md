@@ -23,6 +23,7 @@
 | 传输一致性 | `verify_stdio.py`、`verify_websocket.py` | STDIO/TCP/WebSocket 响应、断连、关闭与错误处理 |
 | 绑定 | `verify_bindings.py` | 实际签名、白名单、类型、默认参数及生成结果一致性 |
 | 上游 MCP 集成 | `verify_external_mcp.py` | SDK 工具发现、定制编辑器选择、场景创建/编辑/保存/重载及不存在工程的拒绝 |
+| 编辑反馈与追踪 | `verify_project_workflow.py`、`verify_tracing.py` | 上游编辑/保存、刷新后的真实像素变化、失败保留、追踪关联/游标、独立导入环境和并发查询响应 |
 | 受控对象 | `verify_objects.py` | 三种传输、严格属性类型、图结构约束、失效/外部句柄、对象上限恢复与关闭清理 |
 | 快照与 MCP | `verify_snapshots.py`、`verify_mcp.py` | 实验状态恢复、工具发现、严格参数及组合失败回滚 |
 | 图像 | `verify_visual.py`、`verify_visual_cases.py` | PNG 与 MCP 数据一致、重复状态、像素检查及非法输入 |

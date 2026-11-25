@@ -41,6 +41,7 @@ async def main():
         names = {entry.name for entry in listed.tools}
         assert names == {
             "engine_publish_resource",
+            "engine_trace_events",
             "engine_version",
             "engine_objects",
             "fixture_state",

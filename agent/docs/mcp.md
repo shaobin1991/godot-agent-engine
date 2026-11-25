@@ -48,3 +48,11 @@ The native adapter also exposes `engine_publish_resource` for validated single-f
 This checks the exercised project workflow. It does not establish compatibility for all upstream tools, GUI editor automation, or every Godot project. Native extension tests remain in `verify_mcp.py` and the other [verification scripts](validation.md).
 
 To upgrade the dependency, change the exact version, regenerate the lock file with npm, and rerun the integration check before using the new version. Keep `node_modules` out of Git. The upstream server and installed dependencies retain their own license notices.
+
+## Correlated editing and feedback
+
+Use upstream tools to edit an explicit trusted project, then call `project_preview_status` and `project_preview_refresh` on the native adapter. An existing preview remains a snapshot until refresh succeeds. Failed imports or scene validation retain the last published copy. Refresh imports with a private editor binary/settings directory and private application data, cache and temporary directories; it does not share the running user's editor profile. This costs an executable copy per import and is not a sandbox for untrusted scripts.
+
+Native tools accept an optional `trace_id` (1?64 ASCII letters, digits, `_` or `-`). Reuse it across a workflow. `engine_trace_events` returns phase, request, native-call and timing metadata, without arguments, resource text or image payloads. Forward `next_cursor` to paginate. The 512-event journal is process-local; overwritten or foreign cursors fail explicitly. Tracing does not change tool results. Upstream MCP calls remain a separate server and do not inherit this correlation automatically.
+
+`verify_project_workflow.py` exercises upstream scene editing and save, stale preview detection, refresh with changed pixels, conflicting publication, failed import retention and recovery. It verifies offline project operations, not attachment to an existing GUI editor. `verify_tracing.py` checks correlation, cursor bounds, privacy and a responsive engine query during actual resource validation.
