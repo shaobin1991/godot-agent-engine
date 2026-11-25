@@ -17,7 +17,7 @@ The result includes previous/new file hashes, editor hash, resource class, UID a
 
 ## Validation and publication
 
-A per-target lease coordinates this tool's writers. Project source and relevant import caches are copied under ignored `agent/artifacts/resource-transactions/`. The subprocess also uses temporary Windows data/cache directories, keeping ordinary `user://` writes away from the original game's saves. The worker resolves up to 256 dependencies within the copy, loads the candidate, saves it beside the candidate and reloads the saved resource. Missing dependencies, engine errors and timeouts reject the edit. Candidate projects are removed after the operation.
+A project lease shared with resource-set transactions and a per-target lease coordinate this tool's writers. Project source and relevant import caches are copied under ignored `agent/artifacts/resource-transactions/`. The subprocess also uses temporary Windows data/cache directories, keeping ordinary `user://` writes away from the original game's saves. The worker resolves up to 256 dependencies within the copy, loads the candidate, saves it beside the candidate and reloads the saved resource. Missing dependencies, engine errors and timeouts reject the edit. Candidate projects are removed after the operation.
 
 Before publishing, the tool checks project source and editor hashes again. It writes validated bytes to a temporary file beside the target, flushes them and replaces the target by rename. Validation, conflict or replacement failure retains the existing target and removes the temporary file. Other files and import caches are not published.
 
@@ -38,3 +38,21 @@ This creates a new file. Add `--expected-sha256 <current-file-hash>` to replace 
 ```
 
 Verification generates temporary projects, creates/replaces scenes and resources, reloads their contents in the real engine, checks existing/missing dependencies and invalid paths, injects lock/conflict/publication failures, and calls the tool through the MCP SDK. Project bodies and reports remain under ignored artifacts.
+
+## Resource sets, binary resources and packaging
+
+`engine_resource_transaction(project_path, changes, package=false)` stages 1–8 changes together. Each change contains `resource`, `content`, optional `expected_sha256` and `encoding`. Paths and expected hashes have the same meaning as above. `encoding` defaults to `utf8`; use `base64` for an existing binary `.res` payload. Each decoded resource is limited to 2 MiB. Replacements preserve the original UID through the editor's resource loader; new resources receive distinct UIDs. All staged resources are available when validating their references, including references to other resources in the same transaction.
+
+The full editor imports the candidate in private settings/data/cache directories. ResourceLoader and ResourceSaver then load, save and reload the set. The response reports resource classes, UIDs, dependency paths, package file hashes and the editor executable hash. Only validated resource files are published; source import caches are unchanged.
+
+With `package=true`, PCKPacker includes the declared dependency closure (up to 256 resources), importer remaps, imported payloads and resource/class caches. A second engine process mounts the PCK in an empty project, verifies file hashes and loads the roots. The response gives the local PCK path and hash under ignored `agent/artifacts/resource-sets/packages/`. Keep or remove these artifacts explicitly. Dynamic script loads and arbitrary application files are not inferred; this is resource packaging, not a platform game export.
+
+The project lease serializes cooperating single-file and resource-set writers. Each source replacement is atomic; the entire set is **not** a filesystem-wide atomic rename. Close GUI writers and readers that require a consistent multi-file view. Engine validation and PCK reload operate on one private immutable candidate, so they do not observe partial publication.
+
+Before replacing source files, the tool flushes original backups and a recovery journal under ignored `agent/artifacts/resource-sets/`. Ordinary publication failures roll back the set. A process interruption leaves a prepared journal and blocks subsequent Agent writes; call `engine_resource_recover(project_path)` to roll back. Recovery compares current files against old/new hashes and refuses to overwrite unrelated edits or use damaged backups. Retain the journal and resolve reported external conflicts before retrying. Do not delete transaction storage while a journal is prepared. This is process-interruption recovery; sudden power loss and filesystem corruption are not guaranteed recoverable.
+
+```powershell
+.venv\Scripts\python.exe agent/tools/verify_resource_batch.py
+```
+
+The check uses real binary resources, same-batch dependencies and imported texture pixels, independently reloads a PCK's properties/references, injects a second-file replacement failure, forcibly exits a publisher process, then verifies recovery, external-edit rejection and MCP calls.

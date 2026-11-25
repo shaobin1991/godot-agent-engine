@@ -39,7 +39,7 @@ The native adapter uses the Python MCP SDK and owns its native service subproces
 
 The upstream server writes to the project path supplied in tool arguments. Configure and use it as a trusted local editing tool. It does not inherit the native adapter's preview-copy isolation or object policy.
 
-The native adapter also exposes `engine_publish_resource` for validated single-file `.tscn`/`.tres` publication into an explicit trusted project, with expected-hash checks and isolated validation. See [Resource publication](resources.md) for inputs, writer coordination and limits.
+The native adapter exposes `engine_publish_resource` for single-file `.tscn`/`.tres` publication, and `engine_resource_transaction` / `engine_resource_recover` for validated resource sets including binary `.res`, import dependencies, recovery and PCK packaging. See [Resource publication](resources.md) for inputs, writer coordination and limits.
 
 ## Verification and updates
 

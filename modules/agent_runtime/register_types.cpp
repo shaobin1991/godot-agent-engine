@@ -31,12 +31,14 @@
 #include "register_types.h"
 
 #include "agent_main_loop.h"
+#include "agent_resource_info.h"
 
 #include "core/object/class_db.h"
 
 void initialize_agent_runtime_module(ModuleInitializationLevel p_level) {
 	if (p_level == MODULE_INITIALIZATION_LEVEL_SCENE) {
 		GDREGISTER_CLASS(AgentMainLoop);
+		GDREGISTER_CLASS(AgentResourceInfo);
 	}
 }
 

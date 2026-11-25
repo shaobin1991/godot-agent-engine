@@ -39,7 +39,7 @@ MCP 使用 STDIO，仅在终端启动不会发出工具调用。`verify_external
 
 上游服务会写入工具参数指定的工程路径，应作为可信本机编辑工具配置和使用。它不继承原生适配器的预览副本隔离或对象策略。
 
-原生适配器另提供 `engine_publish_resource`，在明确指定的可信工程中发布单个 `.tscn`/`.tres`，先隔离验证并核对原文件哈希。参数、写入协调与范围见[资源发布](resources.zh.md)。
+原生适配器提供单文件 `.tscn`/`.tres` 发布工具 `engine_publish_resource`，以及支持二进制 `.res`、导入依赖、恢复和 PCK 打包的资源集合工具 `engine_resource_transaction` / `engine_resource_recover`。输入、写入协调和边界参见[资源发布](resources.zh.md)。
 
 ## 验证与升级
 

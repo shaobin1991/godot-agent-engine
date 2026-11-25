@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from project_files import collect, digest
+from resource_batch import project_lease, require_recovered
 from runtime_projects import ROOT
 from trace_journal import journal
 
@@ -20,6 +21,12 @@ MAX_BYTES = 2 * 1024 * 1024
 
 
 def publish(project, resource, content, expected_sha256, editor) -> dict[str, Any]:
+    with project_lease(project) as (_, folder):
+        require_recovered(folder)
+        return _publish(project, resource, content, expected_sha256, editor)
+
+
+def _publish(project, resource, content, expected_sha256, editor) -> dict[str, Any]:
     project, editor = Path(project).resolve(strict=True), Path(editor).resolve(strict=True)
     if not (project / "project.godot").is_file():
         raise ValueError("Expected an existing trusted Godot project")

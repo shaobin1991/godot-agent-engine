@@ -42,6 +42,8 @@ async def main():
         assert names == {
             "engine_publish_resource",
             "engine_trace_events",
+            "engine_resource_transaction",
+            "engine_resource_recover",
             "engine_version",
             "engine_objects",
             "fixture_state",

@@ -21,6 +21,8 @@ from prepare_project_preview import prepare as prepare_project
 from preview_snapshot import status as snapshot_status
 from project_visual_client import ProjectVisualClient
 from pydantic import StrictBool, StrictInt
+from resource_batch import recover as recover_resources
+from resource_batch import transact as transact_resources
 from resource_transaction import publish as publish_resource
 from runtime_projects import ROOT
 from stdio_client import StdioClient
@@ -144,6 +146,33 @@ def engine_publish_resource(
             ROOT.parent / "bin/godot.windows.editor.x86_64.agent_editor.exe",
         ),
     )
+
+
+@traced_tool()
+def engine_resource_transaction(
+    project_path: str, changes: list[dict[str, Any]], package: StrictBool = False
+) -> dict[str, Any]:
+    """Import, validate and publish 1..8 trusted resources under a cooperating project lease.
+
+    Each change has resource (res:// .tscn/.tres/.res), content, optional encoding
+    (utf8 or base64; .res requires base64), and expected_sha256 (null creates).
+    All changes are staged together before validation. Failure rolls back; interrupted
+    publication requires engine_resource_recover. Uncoordinated GUI readers/writers
+    are outside the multi-file consistency guarantee. Optional PCK includes declared
+    dependencies/import payloads and is reloaded independently before publication.
+    """
+    return cast(
+        dict[str, Any],
+        transact_resources(
+            project_path, changes, ROOT.parent / "bin/godot.windows.editor.x86_64.agent_editor.exe", package
+        ),
+    )
+
+
+@traced_tool()
+def engine_resource_recover(project_path: str) -> dict[str, Any]:
+    """Roll back an interrupted resource set; conflicting external edits fail closed."""
+    return cast(dict[str, Any], recover_resources(project_path))
 
 
 @traced_tool()
