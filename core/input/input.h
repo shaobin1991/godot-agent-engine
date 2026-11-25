@@ -78,6 +78,8 @@ enum CursorShape : int {
 class Input : public Object {
 	GDCLASS(Input, Object);
 	_THREAD_SAFE_CLASS_
+	// Agent snapshots restore action caches without synthesizing new input edges.
+	friend class AgentSceneTree;
 
 	static inline Input *singleton = nullptr;
 

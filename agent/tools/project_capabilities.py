@@ -2,8 +2,8 @@
 
 import json
 
+from engine_workspace import EngineWorkspace
 from owned_process import run
-from paths import VISUAL_PROJECT, ensure_visual_cache
 from verify_native import ROOT
 from visual_client import VISUAL_BINARY
 
@@ -12,8 +12,10 @@ REQUIREMENTS = json.loads((ROOT / "api/project-requirements.json").read_text(enc
 
 def probe(binary, requirements=None, *, project=None, env=None):
     if project is None:
-        ensure_visual_cache()
-        project = VISUAL_PROJECT
+        with EngineWorkspace(binary) as worker:
+            result = probe(worker.binary, requirements, project=worker.probe_project, env=worker.env)
+            result["binary"] = str(binary)
+            return result
     requirements = REQUIREMENTS if requirements is None else requirements
     result = run(
         [
@@ -36,7 +38,8 @@ def probe(binary, requirements=None, *, project=None, env=None):
     ]
     if not lines:
         raise RuntimeError(
-            "Capability probe failed before scene load: " + result.stderr.decode("utf-8", errors="replace")[-1000:]
+            "Capability probe failed before scene load: "
+            + (result.stdout + result.stderr).decode("utf-8", errors="replace")[-1000:]
         )
     if b"ERROR:" in result.stdout + result.stderr:
         raise RuntimeError(

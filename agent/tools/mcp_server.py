@@ -25,11 +25,12 @@ from prepare_project_preview import STAGE, acquire_project
 from prepare_project_preview import prepare as prepare_project
 from preview_snapshot import status as snapshot_status
 from project_visual_client import ProjectVisualClient
-from pydantic import StrictBool, StrictInt
+from pydantic import StrictBool, StrictFloat, StrictInt
 from resource_batch import recover as recover_resources
 from resource_batch import transact as transact_resources
 from resource_transaction import publish as publish_resource
 from runtime_projects import ROOT
+from scene_sessions import SceneSessions
 from stdio_client import StdioClient
 from trace_journal import journal
 from visual_client import VisualClient
@@ -38,6 +39,7 @@ backend: StdioClient | None = None
 visual: VisualClient | None = None
 project: ProjectVisualClient | None = None
 scheduler: JobScheduler | None = None
+sessions: SceneSessions | None = None
 lock = threading.RLock()
 visual_lock = threading.RLock()
 project_lock = threading.RLock()
@@ -68,15 +70,20 @@ def rpc(method: str, /, **params: Any) -> dict[str, Any]:
 
 @asynccontextmanager
 async def lifespan(server):
-    global backend, visual, project, scheduler
+    global backend, visual, project, scheduler, sessions
     backend = StdioClient("mcp-engine")
     scheduler = JobScheduler()
+    sessions = SceneSessions()
     try:
         yield {}
     finally:
         try:
             try:
-                scheduler.close()
+                try:
+                    sessions.close_all()
+                finally:
+                    sessions = None
+                    scheduler.close()
             finally:
                 scheduler = None
                 if backend.process.poll() is None:
@@ -266,6 +273,100 @@ def engine_job_result(job_id: str) -> list[TextContent | ImageContent]:
             raise RuntimeError("Job image changed after rendering")
         content.append(ImageContent(type="image", data=base64.b64encode(png).decode(), mimeType="image/png"))
     return content
+
+
+@traced_tool()
+def engine_session_open(
+    project_path: str,
+    scene: str,
+    physics_hz: StrictInt = 60,
+    rendering: StrictBool = False,
+    width: StrictInt = 320,
+    height: StrictInt = 180,
+) -> dict[str, Any]:
+    """Open a paused real scene in a private trusted-project copy; at most two sessions.
+
+    Project scripts run in an owned engine process. Source files and application saves
+    remain separate. Rendering requires the offscreen-capable Windows OpenGL editor.
+    Close sessions when finished to release their processes, resources and private files.
+    """
+    if sessions is None:
+        raise RuntimeError("Scene sessions are not initialized")
+    return cast(dict[str, Any], sessions.open(project_path, scene, physics_hz, rendering, width, height))
+
+
+@traced_tool()
+def engine_session_call(
+    session_id: str,
+    operation: Literal[
+        "status",
+        "describe",
+        "find",
+        "nodes",
+        "get",
+        "set",
+        "apply",
+        "create_node",
+        "free_node",
+        "reparent",
+        "create_resource",
+        "load_resource",
+        "release_resource",
+        "release_handle",
+        "pause",
+        "resume",
+        "step",
+        "input",
+        "snapshot_create",
+        "snapshot_restore",
+        "snapshot_release",
+        "export_resource",
+        "export_scene",
+        "capture",
+    ],
+    params: dict[str, Any] | None = None,
+    timeout_seconds: StrictFloat | StrictInt = 30,
+) -> list[TextContent | ImageContent]:
+    """Operate on one real scene; describe lists allowlisted classes and limits.
+
+    Handles and snapshots belong to this session; restore invalidates old handles.
+    step advances 1..600 complete frames at the configured fixed physics delta.
+    Mutations, snapshots, export and capture require pause. Capture returns real PNG
+    pixels without advancing physics. A timed-out call closes its engine process.
+    """
+    if sessions is None:
+        raise RuntimeError("Scene sessions are not initialized")
+    result, png = sessions.get(session_id).call(operation, params, timeout_seconds)
+    content: list[TextContent | ImageContent] = [TextContent(type="text", text=json.dumps(result))]
+    if png is not None:
+        content.append(ImageContent(type="image", data=base64.b64encode(png).decode(), mimeType="image/png"))
+    return content
+
+
+@traced_tool()
+def engine_session_control(
+    operation: Literal["list", "close", "logs"],
+    session_id: str | None = None,
+    cursor: str | None = None,
+    limit: StrictInt = 100,
+) -> dict[str, Any]:
+    """List isolated sessions, close an owned process tree, or page bounded diagnostics."""
+    if sessions is None:
+        raise RuntimeError("Scene sessions are not initialized")
+    if operation == "list":
+        if session_id is not None or cursor is not None:
+            raise ValueError("list does not accept a session or cursor")
+        return cast(dict[str, Any], sessions.list())
+    if session_id is None:
+        raise ValueError("Expected session_id")
+    if operation == "close":
+        if cursor is not None:
+            raise ValueError("close does not accept a cursor")
+        return cast(dict[str, Any], sessions.close(session_id))
+    session = sessions.get(session_id)
+    if session.rpc is None:
+        raise RuntimeError("Runtime logs are not available yet; inspect the session phase and import log")
+    return cast(dict[str, Any], session.rpc.logs(cursor, limit))
 
 
 @traced_tool()

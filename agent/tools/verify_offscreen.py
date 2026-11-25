@@ -104,11 +104,13 @@ def main():
     def observed_popen(command, *args, **kwargs):
         if "--headless" in command:
             return real_popen(command, *args, **kwargs)
+        owned = bool(kwargs.get("creationflags", 0) & 4)
         kwargs["creationflags"] = kwargs.get("creationflags", 0) | 4
         process = real_popen(command, *args, **kwargs)
         try:
             observers.append(WindowObserver(process.pid))
-            resume(process.pid)
+            if not owned:
+                resume(process.pid)
         except BaseException:
             process.kill()
             process.wait(timeout=5)

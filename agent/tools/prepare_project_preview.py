@@ -4,14 +4,14 @@ import argparse
 import hashlib
 import json
 import msvcrt
-import os
 import shutil
-import subprocess
 import time
 
 from engine_workspace import EngineWorkspace
+from owned_process import run as run_owned
 from paths import ENGINE_ROOT, PREVIEW_SCENE, PREVIEW_WORKSPACE, PROJECT_SOURCE
 from preview_snapshot import collect
+from resource_batch import project_lease, require_recovered
 from trace_journal import journal
 from verify_native import ROOT
 
@@ -47,32 +47,31 @@ def _smoke(candidate):
     from visual_client import VISUAL_BINARY
 
     request = dict(width=320, height=180, scene=PREVIEW_SCENE)
-    result = subprocess.run(
-        [
-            str(VISUAL_BINARY),
-            "--path",
-            str(candidate),
-            "--script",
-            str(ROOT / "workers/scene_preview.gd"),
-            "--rendering-method",
-            "gl_compatibility",
-            "--rendering-driver",
-            "opengl3",
-            "--audio-driver",
-            "Dummy",
-            "--disable-render-loop",
-            "--max-fps",
-            "60",
-        ],
-        input=(json.dumps(request) + '\n{"shutdown":true}\n').encode(),
-        capture_output=True,
-        timeout=45,
-        creationflags=subprocess.CREATE_NO_WINDOW,
-        env={**os.environ, "GODOT_AGENT_OFFSCREEN": "1"},
-    )
-    (ROOT / "artifacts/project-candidate-smoke.log").write_bytes(result.stderr)
+    with EngineWorkspace(VISUAL_BINARY) as worker:
+        result = run_owned(
+            [
+                str(worker.binary),
+                "--path",
+                str(candidate),
+                "--script",
+                str(ROOT / "workers/scene_preview.gd"),
+                "--rendering-method",
+                "gl_compatibility",
+                "--rendering-driver",
+                "opengl3",
+                "--audio-driver",
+                "Dummy",
+                "--disable-render-loop",
+                "--max-fps",
+                "60",
+            ],
+            input=(json.dumps(request) + '\n{"shutdown":true}\n').encode(),
+            timeout=45,
+            env=worker.env,
+        )
+    (ROOT / "artifacts/project-candidate-smoke.log").write_bytes(result.stdout)
     frames = [line for line in result.stdout.splitlines() if line.startswith(b"AGENT_PREVIEW:")]
-    if result.returncode or b"ERROR:" in result.stderr or len(frames) != 1:
+    if result.returncode or b"ERROR:" in result.stdout or len(frames) != 1:
         raise RuntimeError("Candidate scene smoke failed; old published snapshot retained")
     frame = json.loads(frames[0].split(b":", 1)[1])
     if "error" in frame:
@@ -82,7 +81,8 @@ def _smoke(candidate):
 
 
 def prepare(import_with_editor=False, verbose=True):
-    with acquire_project():
+    with acquire_project(), project_lease(SOURCE) as (_, folder):
+        require_recovered(folder)
         result = _prepare(import_with_editor)
     if verbose:
         print("Published", len(result["files_sha256"]), "files;", result["content_sha256"], result["timings_ms"])
@@ -138,15 +138,13 @@ def _prepare(import_with_editor):
             owned(imported)
             if imported.exists():
                 shutil.rmtree(imported)
-            with EngineWorkspace(EDITOR) as worker, (ROOT / "artifacts/project-import.log").open("wb") as log:
-                result = subprocess.run(
+            with EngineWorkspace(EDITOR) as worker:
+                result = run_owned(
                     [str(worker.binary), "--headless", "--editor", "--path", str(candidate), "--import"],
-                    stdout=log,
-                    stderr=log,
                     timeout=120,
-                    creationflags=subprocess.CREATE_NO_WINDOW,
                     env=worker.env,
                 )
+            (ROOT / "artifacts/project-import.log").write_bytes(result.stdout)
             import_log = (ROOT / "artifacts/project-import.log").read_text(encoding="utf-8", errors="replace")
             if result.returncode or "ERROR:" in import_log or "Scan thread aborted" in import_log:
                 raise RuntimeError(

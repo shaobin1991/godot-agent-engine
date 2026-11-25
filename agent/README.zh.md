@@ -122,3 +122,7 @@ MCP 客户端先调用 `project_preview_refresh`，再调用 `project_preview`�
 ## Windows 后台渲染
 
 预览 worker 使用配套完整 Editor，在启动前设置 `GODOT_AGENT_OFFSCREEN=1`。显式启用的原生策略从初始化开始阻止引擎窗口显示或激活，不再依赖屏幕外坐标。需要受支持的 Windows OpenGL 驱动；不具备 `OS.has_feature("agent_offscreen")` 的旧二进制会在无界面预检阶段被拒绝，不启动渲染器。运行 `python agent/tools/verify_offscreen.py` 可在主线程恢复前安装窗口事件监控，检查创建、显示、焦点、真实 PNG 像素及退出。本功能不隔离可信工程脚本自行启动的外部应用。
+
+## 真实场景会话
+
+同一原生 MCP 适配器提供 `engine_session_open`、`engine_session_call`、`engine_session_control`。对象/资源生命周期、导出、精确物理步进、声明回滚、2D/3D 捕获和验证命令见[真实场景会话](docs/sessions.zh.md)。会话使用私有配置、工程副本和所属进程树；快照不包含 VM 调用栈、接触/求解器缓存、GPU 和外部状态。

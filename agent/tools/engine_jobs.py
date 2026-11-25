@@ -60,7 +60,7 @@ def prepare_preview(project, scene, width, height, render=False):
             if render:
                 from project_capabilities import require_offscreen
 
-                require_offscreen(worker.binary, project=candidate, env=worker.env)
+                require_offscreen(worker.binary, project=worker.probe_project, env=worker.env)
                 phase("render")
                 shutil.copy2(ROOT / "workers/preview_override.cfg", candidate / "override.cfg")
                 request = dict(scene=scene, width=width, height=height)

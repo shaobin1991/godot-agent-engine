@@ -3,13 +3,15 @@
 import base64
 import hashlib
 import json
-import os
 import queue
 import subprocess
 import threading
 import uuid
+from contextlib import ExitStack
 from pathlib import Path
 
+from engine_workspace import EngineWorkspace
+from owned_process import OwnedProcess
 from paths import PREVIEW_SCENE, PROJECT_SOURCE, validate_preview
 from prepare_project_preview import STAGE, acquire_project
 from preview_snapshot import changes, materialize, status
@@ -21,13 +23,13 @@ from visual_client import VISUAL_BINARY
 
 class ProjectVisualClient:
     def __init__(self):
+        self.stack = ExitStack()
         self.lease = acquire_project()
+        self.stack.callback(self.lease.close)
         try:
             self._start()
-        except Exception:
-            self.lease.close()
-            if hasattr(self, "log"):
-                self.log.close()
+        except BaseException:
+            self.stack.close()
             raise
 
     def _start(self):
@@ -42,13 +44,19 @@ class ProjectVisualClient:
             or self.manifest.get("default_scene") != PREVIEW_SCENE
         ):
             raise RuntimeError("Preview configuration changed; refresh the snapshot before launching")
-        require_offscreen(VISUAL_BINARY, self.manifest["required_classes"])
+        self.workspace = self.stack.enter_context(EngineWorkspace(VISUAL_BINARY))
+        require_offscreen(
+            self.workspace.binary,
+            self.manifest["required_classes"],
+            project=self.workspace.probe_project,
+            env=self.workspace.env,
+        )
         self.runtime = materialize(STAGE, self.manifest)
         self.log_path = ROOT / "artifacts/project-worker.stderr.log"
-        self.log = self.log_path.open("wb")
-        self.process = subprocess.Popen(
+        self.log = self.stack.enter_context(self.log_path.open("wb"))
+        self.owner = OwnedProcess(
             [
-                str(VISUAL_BINARY),
+                str(self.workspace.binary),
                 "--path",
                 str(self.runtime),
                 "--script",
@@ -66,23 +74,35 @@ class ProjectVisualClient:
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=self.log,
-            creationflags=subprocess.CREATE_NO_WINDOW,
-            env={**os.environ, "GODOT_AGENT_OFFSCREEN": "1"},
+            env=self.workspace.env,
         )
+        self.stack.callback(self.owner.close)
+        self.process = self.owner.process
         self.worker_id = uuid.uuid4().hex
         self.revision = 0
-        self.lines = queue.Queue()
+        self.lines = queue.Queue(maxsize=2)
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
 
     def _read(self):
-        for line in self.process.stdout:
+        while line := self.process.stdout.readline(20 * 1024 * 1024 + 1):
+            if len(line) > 20 * 1024 * 1024:
+                self.owner.close()
+                break
             if line.startswith(b"AGENT_PREVIEW:"):
-                self.lines.put(line[len(b"AGENT_PREVIEW:") :])
+                try:
+                    self.lines.put_nowait(line[len(b"AGENT_PREVIEW:") :])
+                except queue.Full:
+                    self.owner.close()
+                    break
             else:
-                self.log.write(line)
-                self.log.flush()
-        self.lines.put(None)
+                if self.log.tell() < 8 * 1024 * 1024:
+                    self.log.write(line[:4096])
+                    self.log.flush()
+        try:
+            self.lines.put_nowait(None)
+        except queue.Full:
+            pass
 
     def preview(self, scene=PREVIEW_SCENE, width=640, height=360, timeout=30, diagnostic_fail_render=False):
         validate_preview(scene, width, height)
@@ -104,7 +124,8 @@ class ProjectVisualClient:
         try:
             line = self.lines.get(timeout=timeout)
         except queue.Empty as error:
-            raise TimeoutError("Project render request timed out; worker must be closed") from error
+            self.close()
+            raise TimeoutError("Project render request timed out; worker closed") from error
         if line is None:
             raise RuntimeError("Project renderer exited; inspect artifacts/project-worker.stderr.log")
         response = json.loads(line)
@@ -133,6 +154,9 @@ class ProjectVisualClient:
         return response, png
 
     def close(self):
+        if getattr(self, "closed", False):
+            return
+        self.closed = True
         try:
             if self.process.poll() is None:
                 self.process.stdin.write(b'{"shutdown":true}\n')
@@ -141,11 +165,8 @@ class ProjectVisualClient:
         except (OSError, subprocess.TimeoutExpired):
             pass
         finally:
-            if self.process.poll() is None:
-                self.process.kill()
-                self.process.wait(timeout=5)
+            self.owner.close()
             self.process.stdin.close()
             self.reader.join(timeout=5)
             self.process.stdout.close()
-            self.log.close()
-            self.lease.close()
+            self.stack.close()

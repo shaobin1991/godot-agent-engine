@@ -2,6 +2,7 @@
 
 import os
 import tempfile
+import time
 from pathlib import Path
 
 from project_files import copy_file, digest
@@ -29,6 +30,9 @@ class EngineWorkspace:
             (self.binary.parent / "_sc_").touch()
             for name in ["user-data", "user-cache", "temp"]:
                 (self.root / name).mkdir()
+            self.probe_project = self.root / "probe"
+            self.probe_project.mkdir()
+            (self.probe_project / "project.godot").write_text("config_version=5\n", encoding="utf-8")
             self.env = {
                 **os.environ,
                 "APPDATA": str(self.root / "user-data"),
@@ -45,4 +49,12 @@ class EngineWorkspace:
         return self
 
     def __exit__(self, *_):
-        self.temporary.cleanup()
+        # Windows can retain an exited executable's image mapping briefly.
+        for attempt in range(20):
+            try:
+                self.temporary.cleanup()
+                return
+            except PermissionError:
+                if attempt == 19:
+                    raise
+                time.sleep(0.05)

@@ -120,3 +120,7 @@ This independently maintained project is based on Godot and is not affiliated wi
 ## Hidden Windows rendering
 
 Preview workers use the matching full Editor, with `GODOT_AGENT_OFFSCREEN=1` set before startup. The opt-in native policy prevents engine-owned windows from becoming visible or activating, including startup; offscreen-position arguments are no longer used. A supported Windows OpenGL driver is required. Old binaries lacking `OS.has_feature("agent_offscreen")` are rejected by a headless probe before any renderer starts. Run `python agent/tools/verify_offscreen.py` to monitor window creation/show/focus events from a suspended startup and verify real PNG pixels through shutdown. This does not sandbox trusted project scripts or external applications.
+
+## Real scene sessions
+
+The same native MCP adapter provides `engine_session_open`, `engine_session_call` and `engine_session_control`. See [Real scene sessions](docs/sessions.md) for object/resource lifetimes, export, exact physics stepping, declared rollback, 2D/3D capture and verification commands. Sessions use private profiles, project copies and owned process trees; snapshots exclude VM stacks, contact/solver caches, GPU and external state.

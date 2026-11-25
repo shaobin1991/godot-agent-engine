@@ -4,6 +4,7 @@ import ctypes
 import os
 import subprocess
 import tempfile
+import threading
 import time
 from ctypes import wintypes
 
@@ -158,36 +159,79 @@ def stop_tree(handle):
         time.sleep(0.01)
 
 
-def run(command, *, input=b"", timeout=120, env=None, output_limit=8 * 1024 * 1024):
-    checkpoint()
-    job_handle = kernel.CreateJobObjectW(None, None)
-    if not job_handle:
-        raise ctypes.WinError(ctypes.get_last_error())
-    process = None
-    started = time.monotonic()
-    control = current_job.get()
-    try:
-        limits = ExtendedLimits()
-        limits.basic.flags = 0x2000  # Kill owned descendants when the last job handle closes.
-        if not kernel.SetInformationJobObject(job_handle, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
+class OwnedProcess:
+    """Own one suspended-start process tree; callers manage its protocol streams."""
+
+    def __init__(self, command, *, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=None):
+        checkpoint()
+        self.lock = threading.RLock()
+        self.process = None
+        self.handle = kernel.CreateJobObjectW(None, None)
+        self.control = current_job.get()
+        self.registered = False
+        self.measured = None
+        if not self.handle:
             raise ctypes.WinError(ctypes.get_last_error())
-        # File-backed input cannot block cancellation while a worker is still initializing.
-        with tempfile.TemporaryFile() as source, tempfile.TemporaryFile() as output:
-            source.write(input)
-            source.seek(0)
-            process = subprocess.Popen(
+        try:
+            limits = ExtendedLimits()
+            limits.basic.flags = 0x2000
+            if not kernel.SetInformationJobObject(self.handle, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
+                raise ctypes.WinError(ctypes.get_last_error())
+            self.process = subprocess.Popen(
                 command,
-                stdin=source,
-                stdout=output,
-                stderr=subprocess.STDOUT,
+                stdin=stdin,
+                stdout=stdout,
+                stderr=stderr,
                 env=env,
                 creationflags=subprocess.CREATE_NO_WINDOW | 4,
             )
-            if not kernel.AssignProcessToJobObject(job_handle, int(process._handle)):
+            if not kernel.AssignProcessToJobObject(self.handle, int(self.process._handle)):
                 raise ctypes.WinError(ctypes.get_last_error())
-            if control is not None:
-                control.process_started(process.pid)
-            resume(process.pid)
+            if self.control is not None:
+                self.control.process_started(self.process.pid)
+                self.registered = True
+            resume(self.process.pid)
+        except BaseException:
+            self.close()
+            raise
+
+    def measure(self):
+        with self.lock:
+            if self.process is not None and self.measured is None:
+                self.measured = metrics(self.process)
+                if self.registered:
+                    self.control.process_finished(self.process.pid, self.measured)
+            return self.measured
+
+    def close(self):
+        with self.lock:
+            if self.handle is None:
+                return
+            try:
+                self.measure()
+                stop_tree(self.handle)
+            finally:
+                kernel.CloseHandle(self.handle)
+                self.handle = None
+                if self.process is not None:
+                    if self.process.poll() is None:
+                        self.process.kill()
+                    self.process.wait(timeout=5)
+                    if self.registered:
+                        self.control.process_stopped(self.process.pid)
+                        self.registered = False
+
+
+def run(command, *, input=b"", timeout=120, env=None, output_limit=8 * 1024 * 1024):
+    checkpoint()
+    started = time.monotonic()
+    # File-backed input cannot block cancellation while a worker is still initializing.
+    with tempfile.TemporaryFile() as source, tempfile.TemporaryFile() as output:
+        source.write(input)
+        source.seek(0)
+        owner = OwnedProcess(command, stdin=source, stdout=output, stderr=subprocess.STDOUT, env=env)
+        process = owner.process
+        try:
             try:
                 while process.poll() is None:
                     checkpoint()
@@ -197,29 +241,16 @@ def run(command, *, input=b"", timeout=120, env=None, output_limit=8 * 1024 * 10
                         raise RuntimeError("Owned engine output exceeded its byte limit")
                     time.sleep(0.02)
             except BaseException as error:
-                if control is not None:
-                    control.process_finished(process.pid, metrics(process))
-                stop_tree(job_handle)
-                process.wait(timeout=5)
+                owner.close()
                 if isinstance(error, subprocess.TimeoutExpired):
                     output.seek(0)
                     error.output = output.read(output_limit)
                 raise
-            else:
-                measured = metrics(process)
-                if control is not None:
-                    control.process_finished(process.pid, measured)
-                stop_tree(job_handle)
+            owner.close()
             output.seek(0)
             captured = output.read(output_limit + 1)
             if len(captured) > output_limit:
                 raise RuntimeError("Owned engine output exceeded its byte limit")
             return subprocess.CompletedProcess(command, process.returncode, captured, b"")
-    finally:
-        kernel.CloseHandle(job_handle)
-        if process is not None:
-            if process.poll() is None:
-                process.kill()
-            process.wait(timeout=5)
-            if control is not None:
-                control.process_stopped(process.pid)
+        finally:
+            owner.close()

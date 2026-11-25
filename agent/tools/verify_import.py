@@ -4,12 +4,13 @@ import binascii
 import hashlib
 import json
 import struct
-import subprocess
 import tempfile
 import time
 import zlib
 from pathlib import Path
 
+from engine_workspace import EngineWorkspace
+from owned_process import run as run_owned
 from paths import ROOT
 from prepare_project_preview import EDITOR
 
@@ -21,14 +22,13 @@ def chunk(kind, data):
 def run(project, name):
     log = ROOT / f"artifacts/import-{name}.log"
     started = time.monotonic()
-    with log.open("wb") as output:
-        result = subprocess.run(
-            [str(EDITOR), "--headless", "--editor", "--path", str(project), "--import"],
-            stdout=output,
-            stderr=output,
+    with EngineWorkspace(EDITOR) as worker:
+        result = run_owned(
+            [str(worker.binary), "--headless", "--editor", "--path", str(project), "--import"],
             timeout=120,
-            creationflags=subprocess.CREATE_NO_WINDOW,
+            env=worker.env,
         )
+    log.write_bytes(result.stdout)
     text = log.read_text(encoding="utf-8", errors="replace")
     return dict(
         case=name,
@@ -77,7 +77,7 @@ def main():
         status="passed",
         checks=checks,
         executable_sha256=hashlib.sha256(EDITOR.read_bytes()).hexdigest(),
-        scope="Official --import on a tiny isolated fixture; no general import progress API or large-project timing guarantee",
+        scope="Official --import on an isolated project with a fresh private editor profile per invocation, matching production workers; no shared-profile or large-project guarantee",
     )
     (ROOT / "artifacts/import-verification.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))

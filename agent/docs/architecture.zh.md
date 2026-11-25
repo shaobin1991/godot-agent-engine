@@ -55,3 +55,11 @@ MCP 适配器使用 MCP SDK，通过一个 `engine_objects` 工具转发原生�
 ## 真实引擎任务
 
 现有 MCP 适配器管理有界的双 worker 调度器，将请求关联复制到工作上下文，同一工程串行执行，并在分发前检查保留的依赖结果。每个引擎进程在各自主线程执行 Godot 操作。独立编辑器配置和工程副本隔离任务，共享工程租约协调资源写入。Windows Job Object 在子进程恢复执行前接管挂起的进程，并管理其后续子进程的完成与取消。文件准备使用流式哈希/复制和取消检查；资源提交保护区完成发布或回滚后才报告终态。生命周期见[引擎任务](jobs.zh.md)，恢复边界见[资源发布](resources.zh.md)。
+
+## 真实场景会话
+
+`AgentSceneTree` 复用原生 STDIO 与 JSON-RPC，在完整的 `Main::iteration()` 之间处理请求。输入在迭代之前送达，使 just-pressed 标记对应本物理帧。小型 `Main::get_fixed_fps()` 访问器用于将实际解析的帧驱动与工程副本物理频率核对，不改变普通 SceneTree 或物理行为。
+
+`scene_sessions.py` 管理已导入的工程副本、私有配置和所属进程树。`runtime_session.gd` 实现明确的对象/资源操作，`scene_values.gd` 检查数据类型。`scene_snapshots.gd` 通过一次原生 Resource 深复制配合 PackedScene、ResourceSaver，保留可变资源共享关系和原始脚本引用。恢复替换声明的节点图，并按代数使旧句柄失效。接口和排除项见[真实场景会话](sessions.zh.md)；原有两类预览客户端同样使用私有配置和所属进程树。
+
+动作快照通过 Input 对 AgentSceneTree 的最小友元授权，在原 Input 锁内恢复已验证的动作缓存。按下/释放标记以相对物理/处理帧保存并重新定位，不推进时钟；普通 Input.action_press/release 会产生新边缘，因此不用于快照恢复。原引擎输入行为不变，物理设备状态和事件对象身份仍在声明范围之外。

@@ -68,6 +68,25 @@ def rollback_checks():
         (source / "fixture.txt").write_text("before")
         failures = []
         with patch.object(prep, "SOURCE", source):
+            with prep.project_lease(source) as (_, lease_folder):
+                try:
+                    prep.prepare(False, verbose=False)
+                except OSError:
+                    pass
+                else:
+                    raise AssertionError("Refresh read during a resource transaction")
+            journal_path = lease_folder / "journal.json"
+            journal_path.write_text(json.dumps(dict(status="prepared")), encoding="utf-8")
+            try:
+                try:
+                    prep.prepare(False, verbose=False)
+                except RuntimeError as error:
+                    assert "recover" in str(error)
+                else:
+                    raise AssertionError("Refresh read an unfinished resource set")
+            finally:
+                journal_path.unlink()
+            assert (prep.STAGE.parent / "manifest.json").read_bytes() == old_manifest
             for phase in ["copy", "editor-import", "smoke", "publication", "source-race"]:
 
                 def smoke(_):
@@ -86,14 +105,14 @@ def rollback_checks():
                             else:
                                 raise AssertionError("Copy failure was ignored")
                     elif phase == "editor-import":
-                        original_run = subprocess.run
+                        original_run = prep.run_owned
 
                         def fail_import(args, **kwargs):
                             if "--editor" in args:
-                                return subprocess.CompletedProcess(args, 1)
+                                return subprocess.CompletedProcess(args, 1, stdout=b"Injected import failure")
                             return original_run(args, **kwargs)
 
-                        with patch.object(prep.subprocess, "run", side_effect=fail_import):
+                        with patch.object(prep, "run_owned", side_effect=fail_import):
                             try:
                                 prep.prepare(True, verbose=False)
                             except RuntimeError as error:
@@ -162,7 +181,9 @@ async def integration():
 
         (RUNTIME / ".godot/uid_cache.bin").write_bytes(b"injected disposable cache change")
         again = await client.call_tool("project_preview", {"width": 320, "height": 180})
-        assert not again.isError and json.loads(again.content[0].text)["png_sha256"] == images[320]
+        assert not again.isError, again
+        relaunched = json.loads(again.content[0].text)
+        assert relaunched["png_sha256"] == images[320], relaunched
         await tool(client, "project_preview_close")
         assert not (await tool(client, "project_preview_status"))["snapshot_changes"]
     return dict(

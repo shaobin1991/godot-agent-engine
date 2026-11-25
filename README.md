@@ -13,11 +13,12 @@ An experimental Godot fork for coding agents. Structured calls, controlled execu
 | Unified remote calls | TCP, STDIO, and WebSocket share JSON-RPC validation and dispatch, with request IDs, batches, notifications, and explicit error responses. |
 | Controlled engine API | Metadata is exported from the actual ClassDB. An allowlist drives API descriptions and generated C++ wrappers, with type, default argument, and method signature checks. |
 | Owned object operations | Create detached `Node`/`Node2D` instances, inspect and edit allowlisted properties, manage parent/child relationships, and release subtrees. Process-local handles reject stale or foreign references; errors identify the failed operation. |
+| Real scene sessions | Open isolated trusted projects, create/edit/free real nodes and resources with scoped handles and rich property values, then export `.res`/`.tres`/`.tscn` for validated publication. Two sessions have independent process and user-data lifetimes. |
 | MCP integration | Coding-Solo/godot-mcp supplies general project tools. A thin Python MCP adapter exposes native engine queries, owned objects, experiment snapshots, compound operations, and isolated previews. |
 | Editing feedback and tracing | Upstream scene edits flow through freshness checks, candidate import and pixel-verified refresh. Failed refresh retains the prior copy. Bounded request traces correlate native tool phases without recording resource contents. |
 | Resource transactions | Stage up to eight `.tscn`/`.tres`/binary `.res` changes together, import and validate with the full editor, preserve existing UIDs, coordinate writers and recover interrupted publication. Optional PCK packaging includes declared/imported dependencies and independent reload verification. |
-| Experiment snapshots and rollback | PackedScene saves and restores an isolated two-node experiment. Failed compound operations restore state and release the snapshot. |
-| On-demand off-screen rendering | A separate OpenGL worker renders fixed UI or 2D project scenes from isolated copies into a viewport texture without presenting the result on screen. Automatic rendering is disabled; requests explicitly trigger drawing. The same MCP response returns PNG data and state, with image digest verification. |
+| Controlled simulation and rollback | Pause/resume real scenes, advance exactly N native physics frames at a fixed delta, inject action input, and restore declared scene/resource/2D/3D rigid-body state. Failed compound edits use the same bounded snapshot mechanism. |
+| On-demand off-screen rendering | Separate OpenGL workers render fixed UI and real 2D/3D scenes without showing or activating engine-owned windows. Session captures return actual PNG pixels and inspected state without advancing physics. Workers have private profiles and owned process-tree cleanup. |
 | Preview copy management | Build capabilities and source freshness are checked before importing and running isolated copies. Full refresh validates a candidate before publication and restores the previous copy on failure. Runtime caches are separate from published copies. |
 
 Engine calls in each process run on its main thread. The native diagnostic worker executes one task at a time. The MCP job scheduler runs independent engine processes concurrently, while project leases protect resource publication.
@@ -36,15 +37,16 @@ The upstream baseline is recorded in [agent/baseline.json](agent/baseline.json).
 - [Verification project generator](agent/tools/verification_project.py): prepares disposable scenes under ignored artifacts for preview and refresh checks.
 - [MCP setup](agent/docs/mcp.md): pinned upstream project tools and native extension configuration.
 - [Engine jobs](agent/docs/jobs.md): actual imports, resource transactions and captures with bounded scheduling and cancellation.
+- [Real scene sessions](agent/docs/sessions.md): object lifetimes, resource export, exact stepping, declared rollback and 2D/3D captures.
 - [Owned object API](agent/docs/objects.md): methods, property types, ownership, lifecycle, and errors.
 - [Architecture](agent/docs/architecture.md): call paths, thread and process boundaries, and state and resource flow.
 - [Validation](agent/docs/validation.md): regression commands and check coverage.
 
 ## Current scope
 
-Generated ClassDB bindings cover allowlisted read-only singleton calls. The separate owned object API supports detached Node/Node2D graphs and selected properties. Snapshots still cover only the two-node experiment, excluding owned object graphs and complete game state. The fixed UI can be verified independently.
+Generated ClassDB bindings cover allowlisted read-only singleton calls. The detached object API remains available; real project sessions provide separate scene/resource handles, rich property values, native physics stepping and declared state snapshots. Snapshot scope excludes VM stacks, solver/contact caches, autoloads outside the captured root, GPU and external state; it does not promise complete application rollback.
 
-Off-screen rendering uses a hidden native OpenGL drawable: the opt-in Agent policy prevents engine-owned windows from displaying or activating from startup through shutdown. A supported Windows graphics driver is required. Native live-project editing, physics stepping, full scene restoration, and a model planner are not currently provided. Resource-set leases coordinate Agent writers; arbitrary GUI readers/writers are outside multi-file consistency guarantees. Project previews instantiate trusted scenes and disable their processing; they do not provide simulation or application-specific state construction.
+Off-screen rendering uses a hidden native OpenGL drawable: the opt-in Agent policy prevents engine-owned windows from displaying or activating from startup through shutdown. A supported Windows graphics driver is required. Sessions operate on trusted project copies; they do not attach to an existing GUI editor or supply a model planner. Resource-set leases coordinate Agent writers; arbitrary GUI readers/writers are outside multi-file consistency guarantees. Existing project previews disable scene processing; use real scene sessions for controlled simulation.
 
 ## Upstream and licensing
 

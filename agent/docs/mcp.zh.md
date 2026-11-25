@@ -58,3 +58,7 @@ MCP 使用 STDIO，仅在终端启动不会发出工具调用。`verify_external
 `verify_project_workflow.py` 验证上游场景编辑和保存、旧预览检测、刷新后的像素变化、发布冲突、失败导入保留和恢复。它验证离线工程操作，不验证接管已打开的 GUI 编辑器。`verify_tracing.py` 验证关联、游标边界、内容隐私，以及真实资源验证期间引擎查询仍能响应。
 
 同一个原生适配器通过 `engine_job_submit`、`engine_job_control` 和 `engine_job_result` 提供真实导入、资源事务与捕获。依赖顺序、取消、进程归属和测量方法见[引擎任务](jobs.zh.md)。
+
+## 真实场景会话
+
+同一原生 MCP 适配器提供 `engine_session_open`、`engine_session_call`、`engine_session_control`。对象/资源生命周期、导出、精确物理步进、声明回滚、2D/3D 捕获和验证命令见[真实场景会话](sessions.zh.md)。会话使用私有配置、工程副本和所属进程树；快照不包含 VM 调用栈、接触/求解器缓存、GPU 和外部状态。

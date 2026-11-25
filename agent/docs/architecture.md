@@ -52,3 +52,11 @@ Import uses `--import` and checks exit status, errors, and interrupted scans. Fi
 ## Real engine jobs
 
 The existing MCP adapter owns a bounded two-worker scheduler. It copies request correlation into worker contexts, serializes jobs per project, and checks retained dependency results before dispatch. Each engine process remains responsible for its own main-thread Godot work. Private editor profiles and project copies separate jobs; a shared project lease coordinates resource writers. A Windows Job Object receives each suspended child before it resumes and owns its descendants through completion or cancellation. File preparation uses streaming hashing/copying and cancellation checkpoints. A resource commit fence finishes publication or rollback before reporting a terminal job state. See [Engine jobs](jobs.md) for lifecycle and [Resource publication](resources.md) for recovery boundaries.
+
+## Real scene sessions
+
+`AgentSceneTree` reuses native STDIO and JSON-RPC. It handles requests between complete `Main::iteration()` calls; input is delivered before an iteration so just-pressed flags apply to that physics frame. The small `Main::get_fixed_fps()` accessor validates the actual parsed frame driver against the copied project's physics rate. It does not change ordinary SceneTree or physics behavior.
+
+`scene_sessions.py` owns imported project copies, private profiles and process trees. `runtime_session.gd` implements explicit object/resource operations; `scene_values.gd` validates typed values. `scene_snapshots.gd` uses one native Resource deep-duplication operation with PackedScene and ResourceSaver, preserving mutable aliases and original script references. Restoration replaces the declared graph and invalidates handles by generation. See [Real scene sessions](sessions.md) for interfaces and exclusions. Both original preview clients also use private profiles and owned process trees.
+
+Action snapshots use a narrow `Input` friendship for `AgentSceneTree` to restore validated action caches under the existing Input mutex. Press/release markers are stored relative to physics/process frames and rebased without advancing the clock. Calling ordinary `Input.action_press/release` would synthesize new edges; ordinary engine input behavior is unchanged. Physical device state and event-object identity remain outside the declared snapshot scope.

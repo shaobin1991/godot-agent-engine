@@ -41,3 +41,7 @@ All scripts are in `agent/tools/`. Preview checks generate independent temporary
 Verification scripts write local reports to the ignored `agent/artifacts/` directory. Keep execution logs, image captures, and dated result summaries outside Git. Rerun relevant checks after changing source, build options, or resources.
 
 Actual image checks require a graphical session. Static PNGs do not establish sustained frame performance, and two-node snapshots do not establish complete game rollback.
+
+## Real scene sessions
+
+The same native MCP adapter provides `engine_session_open`, `engine_session_call` and `engine_session_control`. See [Real scene sessions](sessions.md) for object/resource lifetimes, export, exact physics stepping, declared rollback, 2D/3D capture and verification commands. Sessions use private profiles, project copies and owned process trees; snapshots exclude VM stacks, contact/solver caches, GPU and external state.
