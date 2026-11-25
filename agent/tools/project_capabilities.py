@@ -1,8 +1,8 @@
 """Check registered project requirements before parsing or instantiating its scene."""
 
 import json
-import subprocess
 
+from owned_process import run
 from paths import VISUAL_PROJECT, ensure_visual_cache
 from verify_native import ROOT
 from visual_client import VISUAL_BINARY
@@ -10,23 +10,24 @@ from visual_client import VISUAL_BINARY
 REQUIREMENTS = json.loads((ROOT / "api/project-requirements.json").read_text(encoding="utf-8"))
 
 
-def probe(binary, requirements=None):
-    ensure_visual_cache()
+def probe(binary, requirements=None, *, project=None, env=None):
+    if project is None:
+        ensure_visual_cache()
+        project = VISUAL_PROJECT
     requirements = REQUIREMENTS if requirements is None else requirements
-    result = subprocess.run(
+    result = run(
         [
             str(binary),
             "--headless",
             "--path",
-            str(VISUAL_PROJECT),
+            str(project),
             "--script",
             str(ROOT / "workers/capabilities.gd"),
             "--",
             *requirements,
         ],
-        capture_output=True,
         timeout=20,
-        creationflags=subprocess.CREATE_NO_WINDOW,
+        env=env,
     )
     lines = [
         line
@@ -37,8 +38,11 @@ def probe(binary, requirements=None):
         raise RuntimeError(
             "Capability probe failed before scene load: " + result.stderr.decode("utf-8", errors="replace")[-1000:]
         )
-    if b"ERROR:" in result.stderr:
-        raise RuntimeError("Capability probe logged errors: " + result.stderr.decode("utf-8", errors="replace")[-1000:])
+    if b"ERROR:" in result.stdout + result.stderr:
+        raise RuntimeError(
+            "Capability probe logged errors: "
+            + (result.stdout + result.stderr).decode("utf-8", errors="replace")[-1000:]
+        )
     value = json.loads(lines[-1].split(":", 1)[1])
     value["binary"] = str(binary)
     value["required_build_options"] = {name: requirements[name] for name in value["missing"]}
@@ -47,15 +51,15 @@ def probe(binary, requirements=None):
     return value
 
 
-def require(binary, requirements=None):
-    result = probe(binary, requirements)
+def require(binary, requirements=None, **kwargs):
+    result = probe(binary, requirements, **kwargs)
     if result["missing"]:
         raise RuntimeError("Missing engine capabilities before scene load: " + json.dumps(result, ensure_ascii=False))
     return result
 
 
-def require_offscreen(binary, requirements=None):
-    result = require(binary, requirements)
+def require_offscreen(binary, requirements=None, **kwargs):
+    result = require(binary, requirements, **kwargs)
     if not result.get("offscreen_windows"):
         raise RuntimeError("Rebuild the Agent renderer: this binary cannot prevent visible windows during startup")
     return result

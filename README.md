@@ -9,7 +9,7 @@ An experimental Godot fork for coding agents. Structured calls, controlled execu
 | Capability | Current implementation |
 |---|---|
 | Engine service | A native C++ `AgentMainLoop` starts a persistent headless service from the CLI. It waits for events when idle and wakes on requests or task completion. Diagnostic tasks support a bounded queue, status queries, and cooperative cancellation. |
-| Background tasks and concurrent queries | Submit asynchronous diagnostic tasks while the service continues handling queries from other clients. Tasks have IDs, status queries, cancellation, and release; the current single worker supports eight pending tasks and 32 retained records. |
+| Background tasks and concurrent queries | Submit actual import, resource transaction and render jobs through the existing MCP adapter. Two workers run independent projects concurrently, serialize work per project and support bounded queues, dependencies, cancellation, deadlines and process-tree cleanup. |
 | Unified remote calls | TCP, STDIO, and WebSocket share JSON-RPC validation and dispatch, with request IDs, batches, notifications, and explicit error responses. |
 | Controlled engine API | Metadata is exported from the actual ClassDB. An allowlist drives API descriptions and generated C++ wrappers, with type, default argument, and method signature checks. |
 | Owned object operations | Create detached `Node`/`Node2D` instances, inspect and edit allowlisted properties, manage parent/child relationships, and release subtrees. Process-local handles reject stale or foreign references; errors identify the failed operation. |
@@ -20,7 +20,7 @@ An experimental Godot fork for coding agents. Structured calls, controlled execu
 | On-demand off-screen rendering | A separate OpenGL worker renders fixed UI or 2D project scenes from isolated copies into a viewport texture without presenting the result on screen. Automatic rendering is disabled; requests explicitly trigger drawing. The same MCP response returns PNG data and state, with image digest verification. |
 | Preview copy management | Build capabilities and source freshness are checked before importing and running isolated copies. Full refresh validates a candidate before publication and restores the previous copy on failure. Runtime caches are separate from published copies. |
 
-Engine calls in the native service run on the main thread. The diagnostic worker runs concurrently with request handling; queued tasks execute one at a time. Visual rendering uses a separate worker process.
+Engine calls in each process run on its main thread. The native diagnostic worker executes one task at a time. The MCP job scheduler runs independent engine processes concurrently, while project leases protect resource publication.
 
 ## Usage
 
@@ -35,6 +35,7 @@ The upstream baseline is recorded in [agent/baseline.json](agent/baseline.json).
 - [agent/workers/](agent/workers/): capability probes and image workers.
 - [Verification project generator](agent/tools/verification_project.py): prepares disposable scenes under ignored artifacts for preview and refresh checks.
 - [MCP setup](agent/docs/mcp.md): pinned upstream project tools and native extension configuration.
+- [Engine jobs](agent/docs/jobs.md): actual imports, resource transactions and captures with bounded scheduling and cancellation.
 - [Owned object API](agent/docs/objects.md): methods, property types, ownership, lifecycle, and errors.
 - [Architecture](agent/docs/architecture.md): call paths, thread and process boundaries, and state and resource flow.
 - [Validation](agent/docs/validation.md): regression commands and check coverage.

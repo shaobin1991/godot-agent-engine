@@ -5,14 +5,19 @@ from __future__ import annotations
 import asyncio
 import base64
 import functools
+import hashlib
 import inspect
 import itertools
 import json
+import os
 import threading
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any, Literal, cast
 
+from engine_jobs import prepare_preview as run_project_job
+from job_scheduler import JobScheduler
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ImageContent, TextContent
 from paths import PREVIEW_SCENE, validate_preview
@@ -32,6 +37,7 @@ from visual_client import VisualClient
 backend: StdioClient | None = None
 visual: VisualClient | None = None
 project: ProjectVisualClient | None = None
+scheduler: JobScheduler | None = None
 lock = threading.RLock()
 visual_lock = threading.RLock()
 project_lock = threading.RLock()
@@ -62,15 +68,20 @@ def rpc(method: str, /, **params: Any) -> dict[str, Any]:
 
 @asynccontextmanager
 async def lifespan(server):
-    global backend, visual, project
+    global backend, visual, project, scheduler
     backend = StdioClient("mcp-engine")
+    scheduler = JobScheduler()
     try:
         yield {}
     finally:
         try:
-            if backend.process.poll() is None:
-                rpc("server.shutdown")
-                backend.process.wait(timeout=5)
+            try:
+                scheduler.close()
+            finally:
+                scheduler = None
+                if backend.process.poll() is None:
+                    rpc("server.shutdown")
+                    backend.process.wait(timeout=5)
         finally:
             try:
                 try:
@@ -173,6 +184,88 @@ def engine_resource_transaction(
 def engine_resource_recover(project_path: str) -> dict[str, Any]:
     """Roll back an interrupted resource set; conflicting external edits fail closed."""
     return cast(dict[str, Any], recover_resources(project_path))
+
+
+@traced_tool()
+def engine_job_submit(
+    kind: Literal["project_import", "scene_preview", "resource_transaction"],
+    project_path: str,
+    changes: list[dict[str, Any]] | None = None,
+    package: StrictBool = False,
+    scene: str = PREVIEW_SCENE,
+    width: StrictInt = 320,
+    height: StrictInt = 180,
+    after: list[str] | None = None,
+    timeout_seconds: StrictInt = 120,
+) -> dict[str, Any]:
+    """Queue real trusted engine work with two independent workers and per-project serialization.
+
+    resource_transaction uses engine_resource_transaction's change format. Import
+    and preview use isolated copies; preview returns an image through engine_job_result.
+    after lists retained jobs that must complete successfully first. Timeout includes
+    queue time. Cancel before publication or receive an explicitly late request.
+    """
+    if scheduler is None:
+        raise RuntimeError("Engine job scheduler is not initialized")
+    project_path = str(Path(project_path).resolve(strict=True))
+    if not (Path(project_path) / "project.godot").is_file():
+        raise ValueError("Expected an existing trusted Godot project")
+    if kind == "resource_transaction":
+        if changes is None or not 1 <= len(changes) <= 8:
+            raise ValueError("Resource jobs require 1..8 changes")
+    else:
+        if changes is not None or package:
+            raise ValueError("changes and package apply only to resource transactions")
+
+    def function():
+        if kind == "resource_transaction":
+            return transact_resources(
+                project_path, changes, ROOT.parent / "bin/godot.windows.editor.x86_64.agent_editor.exe", package
+            )
+        return run_project_job(project_path, scene, width, height, kind == "scene_preview")
+
+    return cast(
+        dict[str, Any], scheduler.submit(kind, os.path.normcase(project_path), function, after, timeout_seconds)
+    )
+
+
+@traced_tool()
+def engine_job_control(
+    operation: Literal["list", "status", "cancel", "release"], job_id: str | None = None
+) -> dict[str, Any]:
+    """Query a job, request cancellation, or release a terminal record after cleanup.
+
+    Cancellation is cooperative during source preparation and terminates owned engine
+    process trees during engine work. Publication is a short non-cancellable commit fence.
+    """
+    if scheduler is None:
+        raise RuntimeError("Engine job scheduler is not initialized")
+    if operation == "list":
+        if job_id is not None:
+            raise ValueError("list does not take a job_id")
+        return cast(dict[str, Any], scheduler.overview())
+    if job_id is None:
+        raise ValueError("This operation requires a job_id")
+    return cast(dict[str, Any], getattr(scheduler, operation)(job_id))
+
+
+@traced_tool()
+def engine_job_result(job_id: str) -> list[TextContent | ImageContent]:
+    """Read a completed job result, including its actual PNG for a preview job."""
+    if scheduler is None:
+        raise RuntimeError("Engine job scheduler is not initialized")
+    status = scheduler.status(job_id)
+    if status["state"] != "completed":
+        raise RuntimeError("Job has not completed successfully")
+    result = status["result"]
+    content: list[TextContent | ImageContent] = [TextContent(type="text", text=json.dumps(result))]
+    if "image_path" in result:
+        image = Path(result["image_path"])
+        png = image.read_bytes()
+        if hashlib.sha256(png).hexdigest() != result["image"]["png_sha256"]:
+            raise RuntimeError("Job image changed after rendering")
+        content.append(ImageContent(type="image", data=base64.b64encode(png).decode(), mimeType="image/png"))
+    return content
 
 
 @traced_tool()

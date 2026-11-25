@@ -25,6 +25,7 @@ Inspect invoked helpers and build scripts before running them. `verify_editor.py
 | Upstream MCP integration | `verify_external_mcp.py` | SDK discovery, custom editor selection, scene creation/edit/save/reload, and missing project rejection |
 | Editing feedback and tracing | `verify_project_workflow.py`, `verify_tracing.py` | Upstream edit/save, actual changed pixels after refresh, failure retention, correlation/cursors, private import workspace and concurrent query responsiveness |
 | Resource sets | `verify_resource_transaction.py`, `verify_resource_batch.py` | Real save/reload, binary UID preservation, same-batch/import dependencies, independently loaded PCK, conflicts, rollback and actual publisher-process interruption recovery |
+| Real engine jobs | `verify_engine_jobs.py` | Actual parallel imports, dependency publication/rendering, bounded records, canceled/expired jobs, owned descendants, source preservation, native no-show events and local measurements |
 | Owned objects | `verify_objects.py` | Three transports, strict property codecs, graph invariants, stale/foreign handles, object limit recovery, and shutdown cleanup |
 | Snapshots and MCP | `verify_snapshots.py`, `verify_mcp.py` | Experiment state restoration, tool discovery, strict arguments, and rollback after compound operation failures |
 | Images | `verify_visual.py`, `verify_visual_cases.py` | PNG/MCP data consistency, repeated state, pixel checks, and invalid input |

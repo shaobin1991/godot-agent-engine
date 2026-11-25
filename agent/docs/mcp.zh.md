@@ -56,3 +56,5 @@ MCP 使用 STDIO，仅在终端启动不会发出工具调用。`verify_external
 原生工具接受可选的 `trace_id`（1–64 个 ASCII 字母、数字、`_` 或 `-`），同一工作流可重复使用。`engine_trace_events` 返回阶段、请求、原生调用和耗时元数据，不记录参数、资源文本或图像内容。使用 `next_cursor` 继续读取。日志仅在当前进程保留 512 条事件，过期或其他进程的游标会明确报错。追踪不会改变工具返回值。上游 MCP 是独立服务，不会自动继承关联标识。
 
 `verify_project_workflow.py` 验证上游场景编辑和保存、旧预览检测、刷新后的像素变化、发布冲突、失败导入保留和恢复。它验证离线工程操作，不验证接管已打开的 GUI 编辑器。`verify_tracing.py` 验证关联、游标边界、内容隐私，以及真实资源验证期间引擎查询仍能响应。
+
+同一个原生适配器通过 `engine_job_submit`、`engine_job_control` 和 `engine_job_result` 提供真实导入、资源事务与捕获。依赖顺序、取消、进程归属和测量方法见[引擎任务](jobs.zh.md)。

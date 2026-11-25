@@ -14,9 +14,10 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from engine_workspace import EngineWorkspace
-from project_files import collect, digest
+from owned_process import run
+from project_files import collect, copy_file, digest
 from runtime_projects import ROOT
-from trace_journal import journal
+from worker_control import commit_fence, phase
 
 STORE = ROOT / "artifacts/resource-sets"
 MAX_BYTES = 2 * 1024 * 1024
@@ -163,13 +164,11 @@ def run_engine(worker, candidate, script, request, log_path, editor_mode=False):
     command = [str(worker.binary), "--headless", "--path", str(candidate)]
     command += ["--editor", "--import"] if editor_mode else ["--script", str(ROOT / "workers" / script)]
     try:
-        result = subprocess.run(
+        result = run(
             command,
             input=(json.dumps(request) + "\n").encode(),
-            capture_output=True,
             timeout=120,
             env=worker.env,
-            creationflags=subprocess.CREATE_NO_WINDOW,
         )
     except subprocess.TimeoutExpired as error:
         log_path.write_bytes((error.stdout or b"") + (error.stderr or b""))
@@ -232,13 +231,13 @@ def transact(project, changes, editor, package=False):
         ):
             workspace = Path(temporary)
             candidate = workspace / "project"
-            journal.emit("copy")
+            phase("copy")
             for name, expected in files.items():
                 source, copied = project / name, candidate / name
                 if source.resolve() != source:
                     raise ValueError("Project resources must not contain redirects or links")
                 copied.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(source, copied)
+                copy_file(source, copied)
                 if digest(copied) != expected:
                     raise RuntimeError("Project changed while copying")
             requests = []
@@ -249,9 +248,9 @@ def transact(project, changes, editor, package=False):
                     shutil.copy2(target, original)
                 target.write_bytes(row.pop("data"))
                 requests.append(dict(resource=row["resource"], original=str(original) if original.exists() else ""))
-            journal.emit("import")
+            phase("import")
             run_engine(worker, candidate, "", {}, folder / "import.log", True)
-            journal.emit("validate")
+            phase("validate")
             pack = workspace / "resources.pck"
             validation = run_engine(
                 worker,
@@ -295,47 +294,48 @@ def transact(project, changes, editor, package=False):
                 row.update(sha256=digest(canonical), backup=str(index) + ".before", temporary=temporary_name.as_posix())
             if collect(project, False) != baseline or digest(worker.source) != worker.source_sha256:
                 raise RuntimeError("Project or editor changed before publication")
-            # Backups and the durable journal precede every source replacement.
-            for row in rows:
-                target = resource_path(project, row["resource"])
-                if row["previous_sha256"] is not None:
-                    durable_write(folder / row["backup"], target.read_bytes())
-                    if digest(folder / row["backup"]) != row["previous_sha256"]:
-                        raise RuntimeError("Resource changed while preparing its recovery backup")
-            state = dict(
-                transaction_id=transaction_id,
-                status="prepared",
-                resources=rows,
-                candidate_workspace=str(workspace.resolve()),
-                engine_workspace=str(worker.root),
-            )
-            write_journal(folder, state)
-            pending = []
-            try:
+            with commit_fence():
+                # Backups and the durable journal precede every source replacement.
                 for row in rows:
                     target = resource_path(project, row["resource"])
-                    if digest(target) != row["previous_sha256"]:
-                        raise RuntimeError("Resource changed before publication")
-                    staged = project / row["temporary"]
-                    if staged.exists():
-                        raise RuntimeError("Publication temporary file already exists")
-                    pending.append(staged)
-                    durable_write(staged, (candidate / row["resource"][6:]).read_bytes())
-                journal.emit("publish")
-                for row, staged in zip(rows, pending):
-                    target = resource_path(project, row["resource"])
-                    if digest(target) != row["previous_sha256"]:
-                        raise RuntimeError("Concurrent resource edit during publication")
-                    os.replace(staged, target)
-                state["status"] = "committed"
+                    if row["previous_sha256"] is not None:
+                        durable_write(folder / row["backup"], target.read_bytes())
+                        if digest(folder / row["backup"]) != row["previous_sha256"]:
+                            raise RuntimeError("Resource changed while preparing its recovery backup")
+                state = dict(
+                    transaction_id=transaction_id,
+                    status="prepared",
+                    resources=rows,
+                    candidate_workspace=str(workspace.resolve()),
+                    engine_workspace=str(worker.root),
+                )
                 write_journal(folder, state)
-                journal.emit("committed")
-            except BaseException:
-                rollback(project, folder, state)
-                raise
-            finally:
-                for staged in pending:
-                    staged.unlink(missing_ok=True)
+                pending = []
+                try:
+                    for row in rows:
+                        target = resource_path(project, row["resource"])
+                        if digest(target) != row["previous_sha256"]:
+                            raise RuntimeError("Resource changed before publication")
+                        staged = project / row["temporary"]
+                        if staged.exists():
+                            raise RuntimeError("Publication temporary file already exists")
+                        pending.append(staged)
+                        durable_write(staged, (candidate / row["resource"][6:]).read_bytes())
+                    phase("publish")
+                    for row, staged in zip(rows, pending):
+                        target = resource_path(project, row["resource"])
+                        if digest(target) != row["previous_sha256"]:
+                            raise RuntimeError("Concurrent resource edit during publication")
+                        os.replace(staged, target)
+                    state["status"] = "committed"
+                    write_journal(folder, state)
+                    phase("committed")
+                except BaseException:
+                    rollback(project, folder, state)
+                    raise
+                finally:
+                    for staged in pending:
+                        staged.unlink(missing_ok=True)
             return dict(
                 status="committed",
                 transaction_id=transaction_id,

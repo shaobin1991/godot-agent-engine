@@ -10,11 +10,11 @@ import time
 from ctypes import wintypes
 from unittest.mock import patch
 
+from owned_process import resume
 from runtime_projects import ROOT
 from verification_project import prepare as prepare_fixture
 
 user = ctypes.WinDLL("user32", use_last_error=True)
-kernel = ctypes.WinDLL("kernel32", use_last_error=True)
 callback_type = ctypes.WINFUNCTYPE(
     None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND, wintypes.LONG, wintypes.LONG, wintypes.DWORD, wintypes.DWORD
 )
@@ -36,53 +36,6 @@ user.IsWindowVisible.restype = wintypes.BOOL
 user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 enum_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 user.EnumWindows.argtypes = [enum_type, wintypes.LPARAM]
-
-
-class ThreadEntry(ctypes.Structure):
-    _fields_ = [
-        ("size", wintypes.DWORD),
-        ("usage", wintypes.DWORD),
-        ("thread", wintypes.DWORD),
-        ("process", wintypes.DWORD),
-        ("base_priority", wintypes.LONG),
-        ("delta_priority", wintypes.LONG),
-        ("flags", wintypes.DWORD),
-    ]
-
-
-kernel.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
-kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
-kernel.Thread32First.argtypes = [wintypes.HANDLE, ctypes.POINTER(ThreadEntry)]
-kernel.Thread32Next.argtypes = [wintypes.HANDLE, ctypes.POINTER(ThreadEntry)]
-kernel.OpenThread.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-kernel.OpenThread.restype = wintypes.HANDLE
-kernel.ResumeThread.argtypes = [wintypes.HANDLE]
-kernel.ResumeThread.restype = wintypes.DWORD
-kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-
-
-def resume(pid):
-    snapshot = kernel.CreateToolhelp32Snapshot(4, 0)
-    if snapshot == ctypes.c_void_p(-1).value:
-        raise ctypes.WinError(ctypes.get_last_error())
-    try:
-        entry = ThreadEntry()
-        entry.size = ctypes.sizeof(entry)
-        found = kernel.Thread32First(snapshot, ctypes.byref(entry))
-        while found:
-            if entry.process == pid:
-                thread = kernel.OpenThread(2, False, entry.thread)
-                if not thread:
-                    raise ctypes.WinError(ctypes.get_last_error())
-                try:
-                    assert kernel.ResumeThread(thread) == 1
-                finally:
-                    kernel.CloseHandle(thread)
-                return
-            found = kernel.Thread32Next(snapshot, ctypes.byref(entry))
-        raise RuntimeError("Suspended renderer primary thread was not found")
-    finally:
-        kernel.CloseHandle(snapshot)
 
 
 class WindowObserver:

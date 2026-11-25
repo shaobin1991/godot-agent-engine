@@ -1,11 +1,10 @@
 """Private editor settings, application saves and caches for one owned engine worker."""
 
 import os
-import shutil
 import tempfile
 from pathlib import Path
 
-from project_files import digest
+from project_files import copy_file, digest
 from runtime_projects import ROOT
 
 
@@ -24,7 +23,7 @@ class EngineWorkspace:
         self.binary = self.root / "bin" / self.source.name
         try:
             self.binary.parent.mkdir()
-            shutil.copy2(self.source, self.binary)
+            copy_file(self.source, self.binary)
             if digest(self.binary) != self.source_sha256 or digest(self.source) != self.source_sha256:
                 raise RuntimeError("Editor changed while preparing its private worker")
             (self.binary.parent / "_sc_").touch()

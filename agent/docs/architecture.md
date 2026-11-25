@@ -48,3 +48,7 @@ The MCP adapter uses the MCP SDK and forwards native object operations through o
 It contains no application-specific state construction. Scene initialization can execute project code; this is a trusted local interface.
 
 Import uses `--import` and checks exit status, errors, and interrupted scans. Fixed service/UI fixtures have no global script classes and may initialize an empty class cache. Configured project copies still go through editor import. Texture-free scenes are supported; [import verification](validation.md) separately checks texture outputs on a tiny resource fixture.
+
+## Real engine jobs
+
+The existing MCP adapter owns a bounded two-worker scheduler. It copies request correlation into worker contexts, serializes jobs per project, and checks retained dependency results before dispatch. Each engine process remains responsible for its own main-thread Godot work. Private editor profiles and project copies separate jobs; a shared project lease coordinates resource writers. A Windows Job Object receives each suspended child before it resumes and owns its descendants through completion or cancellation. File preparation uses streaming hashing/copying and cancellation checkpoints. A resource commit fence finishes publication or rollback before reporting a terminal job state. See [Engine jobs](jobs.md) for lifecycle and [Resource publication](resources.md) for recovery boundaries.
