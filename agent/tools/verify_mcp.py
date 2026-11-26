@@ -44,6 +44,7 @@ async def main():
             "engine_trace_events",
             "engine_resource_transaction",
             "engine_resource_recover",
+            "engine_resource_batch",
             "engine_job_submit",
             "engine_job_control",
             "engine_job_result",

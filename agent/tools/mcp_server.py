@@ -27,7 +27,9 @@ from preview_snapshot import status as snapshot_status
 from project_visual_client import ProjectVisualClient
 from pydantic import StrictBool, StrictFloat, StrictInt
 from resource_batch import recover as recover_resources
+from resource_batch import resource_path
 from resource_batch import transact as transact_resources
+from resource_batches import ResourceBatches
 from resource_transaction import publish as publish_resource
 from runtime_projects import ROOT
 from scene_sessions import SceneSessions
@@ -39,6 +41,7 @@ backend: StdioClient | None = None
 visual: VisualClient | None = None
 project: ProjectVisualClient | None = None
 scheduler: JobScheduler | None = None
+batches: ResourceBatches | None = None
 sessions: SceneSessions | None = None
 lock = threading.RLock()
 visual_lock = threading.RLock()
@@ -70,9 +73,10 @@ def rpc(method: str, /, **params: Any) -> dict[str, Any]:
 
 @asynccontextmanager
 async def lifespan(server):
-    global backend, visual, project, scheduler, sessions
+    global backend, visual, project, scheduler, sessions, batches
     backend = StdioClient("mcp-engine")
     scheduler = JobScheduler()
+    batches = ResourceBatches(scheduler)
     sessions = SceneSessions()
     try:
         yield {}
@@ -86,6 +90,7 @@ async def lifespan(server):
                     scheduler.close()
             finally:
                 scheduler = None
+                batches = None
                 if backend.process.poll() is None:
                     rpc("server.shutdown")
                     backend.process.wait(timeout=5)
@@ -205,7 +210,7 @@ def engine_job_submit(
     after: list[str] | None = None,
     timeout_seconds: StrictInt = 120,
 ) -> dict[str, Any]:
-    """Queue real trusted engine work with two independent workers and per-project serialization.
+    """Queue engine work: same-project reads or disjoint resource edits overlap; conflicting jobs queue.
 
     resource_transaction uses engine_resource_transaction's change format. Import
     and preview use isolated copies; preview returns an image through engine_job_result.
@@ -217,9 +222,11 @@ def engine_job_submit(
     project_path = str(Path(project_path).resolve(strict=True))
     if not (Path(project_path) / "project.godot").is_file():
         raise ValueError("Expected an existing trusted Godot project")
+    write_paths = None
     if kind == "resource_transaction":
         if changes is None or not 1 <= len(changes) <= 8:
             raise ValueError("Resource jobs require 1..8 changes")
+        write_paths = [os.path.normcase(str(resource_path(Path(project_path), row.get("resource")))) for row in changes]
     else:
         if changes is not None or package:
             raise ValueError("changes and package apply only to resource transactions")
@@ -232,8 +239,75 @@ def engine_job_submit(
         return run_project_job(project_path, scene, width, height, kind == "scene_preview")
 
     return cast(
-        dict[str, Any], scheduler.submit(kind, os.path.normcase(project_path), function, after, timeout_seconds)
+        dict[str, Any],
+        scheduler.submit(
+            kind,
+            os.path.normcase(project_path),
+            function,
+            after,
+            timeout_seconds,
+            access="write" if kind == "resource_transaction" else "read",
+            writes=write_paths,
+        ),
     )
+
+
+@traced_tool()
+def engine_resource_batch(
+    operation: Literal["begin", "stage", "flush", "status", "cancel", "release", "list"],
+    batch_id: str | None = None,
+    project_path: str | None = None,
+    changes: list[dict[str, Any]] | None = None,
+    member_id: str | None = None,
+    after: list[str] | None = None,
+    timeout_seconds: StrictInt = 120,
+    package: StrictBool = False,
+) -> dict[str, Any]:
+    """Collect drafts, then explicitly flush 1..8 resources in one import/validation transaction.
+
+    begin takes project_path and a total deadline; stage takes changes and optional
+    member_id. Drafts do not publish or occupy workers. flush seals the batch and
+    returns one job_id; use it with engine_job_result and dependent preview after.
+    Later edits need a new batch. Cancel applies to the entire sealed batch.
+    Release through this tool after dependents finish. Adapter restart loses drafts.
+    """
+    if batches is None:
+        raise RuntimeError("Resource batches are not initialized")
+    allowed = {
+        "begin": {"project_path", "timeout_seconds"},
+        "stage": {"batch_id", "changes", "member_id"},
+        "flush": {"batch_id", "after", "package"},
+        "status": {"batch_id"},
+        "cancel": {"batch_id"},
+        "release": {"batch_id"},
+        "list": set(),
+    }
+    supplied = {
+        key
+        for key, value in dict(
+            batch_id=batch_id,
+            project_path=project_path,
+            changes=changes,
+            member_id=member_id,
+            after=after,
+            timeout_seconds=timeout_seconds if timeout_seconds != 120 else None,
+            package=True if package else None,
+        ).items()
+        if value is not None
+    }
+    if supplied - allowed[operation]:
+        raise ValueError("Arguments do not apply to this batch operation")
+    if operation == "begin":
+        return cast(dict[str, Any], batches.begin(project_path, timeout_seconds))
+    if operation == "list":
+        return cast(dict[str, Any], batches.overview())
+    if batch_id is None:
+        raise ValueError("This operation requires a batch_id")
+    if operation == "stage":
+        return cast(dict[str, Any], batches.stage(batch_id, changes, member_id))
+    if operation == "flush":
+        return cast(dict[str, Any], batches.flush(batch_id, after, package))
+    return cast(dict[str, Any], getattr(batches, operation)(batch_id))
 
 
 @traced_tool()
@@ -253,6 +327,8 @@ def engine_job_control(
         return cast(dict[str, Any], scheduler.overview())
     if job_id is None:
         raise ValueError("This operation requires a job_id")
+    if operation == "release" and batches is not None and batches.owns(job_id):
+        raise RuntimeError("Release this job through engine_resource_batch after its dependents finish")
     return cast(dict[str, Any], getattr(scheduler, operation)(job_id))
 
 

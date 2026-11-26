@@ -1,6 +1,7 @@
 """Validated resource sets with a cooperating project lease and recoverable publication."""
 
 import base64
+import errno
 import hashlib
 import json
 import msvcrt
@@ -9,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -17,7 +19,7 @@ from engine_workspace import EngineWorkspace
 from owned_process import run
 from project_files import collect, copy_file, digest
 from runtime_projects import ROOT
-from worker_control import commit_fence, phase
+from worker_control import checkpoint, commit_fence, current_job, phase
 
 STORE = ROOT / "artifacts/resource-sets"
 MAX_BYTES = 2 * 1024 * 1024
@@ -86,7 +88,7 @@ def read_journal(project, folder):
 
 
 @contextmanager
-def project_lease(project):
+def project_lease(project, *, wait=False):
     project = Path(project).resolve(strict=True)
     if not (project / "project.godot").is_file():
         raise ValueError("Expected an existing trusted Godot project")
@@ -101,7 +103,16 @@ def project_lease(project):
             lease.write(b"0")
             lease.flush()
         lease.seek(0)
-        msvcrt.locking(lease.fileno(), msvcrt.LK_NBLCK, 1)
+        deadline = time.monotonic() + 30
+        while True:
+            checkpoint()
+            try:
+                msvcrt.locking(lease.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError as error:
+                if not wait or error.errno not in {errno.EACCES, errno.EAGAIN} or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.02)
         yield project, folder
 
 
@@ -185,53 +196,84 @@ def run_engine(worker, candidate, script, request, log_path, editor_mode=False):
     return json.loads(reports[0])
 
 
-def transact(project, changes, editor, package=False):
+def validate_changes(project, changes):
+    if not isinstance(changes, list) or not 1 <= len(changes) <= 8:
+        raise ValueError("Expected 1..8 resource changes")
+    rows, seen = [], set()
+    for change in changes:
+        if not isinstance(change, dict) or set(change) - {"resource", "content", "encoding", "expected_sha256"}:
+            raise ValueError("Invalid resource change fields")
+        resource = change.get("resource")
+        target = resource_path(project, resource)
+        key = os.path.normcase(str(target))
+        if key in seen:
+            raise ValueError("Duplicate resource destination")
+        seen.add(key)
+        expected = change.get("expected_sha256")
+        if expected is not None and (not isinstance(expected, str) or not re.fullmatch("[0-9a-f]{64}", expected)):
+            raise ValueError("Expected SHA256 must be lowercase hex or null for creation")
+        if digest(target) != expected:
+            raise RuntimeError("Resource changed; read its current hash before retrying")
+        content = change.get("content")
+        encoding = change.get("encoding", "utf8")
+        if not isinstance(content, str) or len(content) > MAX_BYTES * 2:
+            raise ValueError("Resource content must be a bounded string")
+        if encoding == "utf8":
+            data = content.encode()
+            if b"\0" in data:
+                raise ValueError("Text resource contains NUL")
+        elif encoding == "base64":
+            data = base64.b64decode(content, validate=True)
+        else:
+            raise ValueError("Resource encoding must be utf8 or base64")
+        if not data or len(data) > MAX_BYTES:
+            raise ValueError("Resource content must contain 1 byte to 2 MiB")
+        if target.suffix == ".res" and encoding != "base64":
+            raise ValueError("Binary .res requires base64 content")
+        rows.append(dict(resource=resource, previous_sha256=expected, data=data))
+    return rows
+
+
+class ProjectChanged(RuntimeError):
+    pass
+
+
+def transact(project, changes, editor, package=False, *, expected_source=None):
+    for attempt in range(3):
+        try:
+            result = prepare_transaction(project, changes, editor, package, expected_source)
+            result["validation_attempts"] = attempt + 1
+            return result
+        except ProjectChanged:
+            if attempt == 2:
+                raise RuntimeError("Project kept changing; retry the transaction from current source") from None
+            phase("revalidate")
+
+
+def prepare_transaction(project, changes, editor, package, expected_source):
     if not isinstance(changes, list) or not 1 <= len(changes) <= 8 or type(package) is not bool:
         raise ValueError("Expected 1..8 resource changes and a boolean package option")
-    with project_lease(project) as (project, folder):
+    with project_lease(project, wait=current_job.get() is not None) as (project, folder):
         require_recovered(folder)
-        rows, seen = [], set()
-        for change in changes:
-            if not isinstance(change, dict) or set(change) - {"resource", "content", "encoding", "expected_sha256"}:
-                raise ValueError("Invalid resource change fields")
-            resource = change.get("resource")
-            target = resource_path(project, resource)
-            key = os.path.normcase(str(target))
-            if key in seen:
-                raise ValueError("Duplicate resource destination")
-            seen.add(key)
-            expected = change.get("expected_sha256")
-            if expected is not None and (not isinstance(expected, str) or not re.fullmatch("[0-9a-f]{64}", expected)):
-                raise ValueError("Expected SHA256 must be lowercase hex or null for creation")
-            if digest(target) != expected:
-                raise RuntimeError("Resource changed; read its current hash before retrying")
-            content = change.get("content")
-            encoding = change.get("encoding", "utf8")
-            if not isinstance(content, str) or len(content) > MAX_BYTES * 2:
-                raise ValueError("Resource content must be a bounded string")
-            if encoding == "utf8":
-                data = content.encode()
-                if b"\0" in data:
-                    raise ValueError("Text resource contains NUL")
-            elif encoding == "base64":
-                data = base64.b64decode(content, validate=True)
-            else:
-                raise ValueError("Resource encoding must be utf8 or base64")
-            if not data or len(data) > MAX_BYTES:
-                raise ValueError("Resource content must contain 1 byte to 2 MiB")
-            if target.suffix == ".res" and encoding != "base64":
-                raise ValueError("Binary .res requires base64 content")
-            rows.append(dict(resource=resource, previous_sha256=expected, data=data))
+        rows = validate_changes(project, changes)
         files = collect(project)
         baseline = {name: value for name, value in files.items() if not name.startswith(".godot/")}
-        transaction_id = uuid.uuid4().hex
-        with (
-            tempfile.TemporaryDirectory(prefix="candidate-", dir=STORE) as temporary,
-            EngineWorkspace(editor) as worker,
-        ):
-            workspace = Path(temporary)
-            candidate = workspace / "project"
-            phase("copy")
+        if expected_source is not None and baseline != expected_source:
+            raise RuntimeError("Batch base revision changed; begin a new batch from current source")
+    transaction_id = uuid.uuid4().hex
+    logs = folder / "transactions" / transaction_id
+    logs.mkdir(parents=True)
+    with (
+        tempfile.TemporaryDirectory(prefix="candidate-", dir=STORE) as temporary,
+        EngineWorkspace(editor) as worker,
+    ):
+        workspace = Path(temporary)
+        candidate = workspace / "project"
+        phase("copy")
+        with project_lease(project, wait=current_job.get() is not None) as (_, folder):
+            require_recovered(folder)
+            if collect(project) != files:
+                raise ProjectChanged("Project changed before copying")
             for name, expected in files.items():
                 source, copied = project / name, candidate / name
                 if source.resolve() != source:
@@ -239,61 +281,63 @@ def transact(project, changes, editor, package=False):
                 copied.parent.mkdir(parents=True, exist_ok=True)
                 copy_file(source, copied)
                 if digest(copied) != expected:
-                    raise RuntimeError("Project changed while copying")
-            requests = []
-            for index, row in enumerate(rows):
-                target = candidate / row["resource"][6:]
-                original = workspace / (str(index) + target.suffix)
-                if target.exists():
-                    shutil.copy2(target, original)
-                target.write_bytes(row.pop("data"))
-                requests.append(dict(resource=row["resource"], original=str(original) if original.exists() else ""))
-            phase("import")
-            run_engine(worker, candidate, "", {}, folder / "import.log", True)
-            phase("validate")
-            pack = workspace / "resources.pck"
-            validation = run_engine(
+                    raise ProjectChanged("Project changed while copying")
+            if collect(project, False) != baseline:
+                raise ProjectChanged("Project changed while copying")
+        requests = []
+        for index, row in enumerate(rows):
+            target = candidate / row["resource"][6:]
+            original = workspace / (str(index) + target.suffix)
+            if target.exists():
+                shutil.copy2(target, original)
+            target.write_bytes(row.pop("data"))
+            requests.append(dict(resource=row["resource"], original=str(original) if original.exists() else ""))
+        phase("import")
+        run_engine(worker, candidate, "", {}, logs / "import.log", True)
+        phase("validate")
+        pack = workspace / "resources.pck"
+        validation = run_engine(
+            worker,
+            candidate,
+            "resource_set.gd",
+            dict(resources=requests, package=str(pack) if package else ""),
+            logs / "validation.log",
+        )
+        if validation.get("status") != "passed":
+            raise RuntimeError("Invalid resource set validation result")
+        if not Path(validation["user_data_dir"]).resolve().is_relative_to(worker.root):
+            raise RuntimeError("Resource worker user data escaped its private workspace")
+        package_result = None
+        if package:
+            empty = workspace / "pack-check"
+            empty.mkdir()
+            (empty / "project.godot").write_text("config_version=5\n", encoding="utf-8")
+            checked = run_engine(
                 worker,
-                candidate,
-                "resource_set.gd",
-                dict(resources=requests, package=str(pack) if package else ""),
-                folder / "validation.log",
+                empty,
+                "resource_pack_check.gd",
+                dict(package=str(pack), resources=validation["resources"], files=validation["package_sha256"]),
+                logs / "pack-reload.log",
             )
-            if validation.get("status") != "passed":
-                raise RuntimeError("Invalid resource set validation result")
-            if not Path(validation["user_data_dir"]).resolve().is_relative_to(worker.root):
-                raise RuntimeError("Resource worker user data escaped its private workspace")
-            package_result = None
-            if package:
-                empty = workspace / "pack-check"
-                empty.mkdir()
-                (empty / "project.godot").write_text("config_version=5\n", encoding="utf-8")
-                checked = run_engine(
-                    worker,
-                    empty,
-                    "resource_pack_check.gd",
-                    dict(package=str(pack), resources=validation["resources"], files=validation["package_sha256"]),
-                    folder / "pack-reload.log",
-                )
-                if checked.get("status") != "passed":
-                    raise RuntimeError("Packaged resources failed independent reload")
-                packs = STORE / "packages"
-                packs.mkdir(exist_ok=True)
-                destination = packs / (transaction_id + ".pck")
-                shutil.copy2(pack, destination)
-                package_result = dict(
-                    path=str(destination), sha256=digest(destination), files=validation["package_files"]
-                )
-            for index, row in enumerate(rows):
-                canonical = candidate / row["resource"][6:]
-                if not canonical.is_file() or not 0 < canonical.stat().st_size <= MAX_BYTES:
-                    raise RuntimeError("Invalid canonical resource output")
-                temporary_name = Path(row["resource"][6:]).with_name(
-                    ".agent-resource-" + transaction_id + "-" + str(index)
-                )
-                row.update(sha256=digest(canonical), backup=str(index) + ".before", temporary=temporary_name.as_posix())
-            if collect(project, False) != baseline or digest(worker.source) != worker.source_sha256:
-                raise RuntimeError("Project or editor changed before publication")
+            if checked.get("status") != "passed":
+                raise RuntimeError("Packaged resources failed independent reload")
+            packs = STORE / "packages"
+            packs.mkdir(exist_ok=True)
+            destination = packs / (transaction_id + ".pck")
+            shutil.copy2(pack, destination)
+            package_result = dict(path=str(destination), sha256=digest(destination), files=validation["package_files"])
+        for index, row in enumerate(rows):
+            canonical = candidate / row["resource"][6:]
+            if not canonical.is_file() or not 0 < canonical.stat().st_size <= MAX_BYTES:
+                raise RuntimeError("Invalid canonical resource output")
+            temporary_name = Path(row["resource"][6:]).with_name(".agent-resource-" + transaction_id + "-" + str(index))
+            row.update(sha256=digest(canonical), backup=str(index) + ".before", temporary=temporary_name.as_posix())
+        with project_lease(project, wait=current_job.get() is not None) as (_, folder):
+            require_recovered(folder)
+            if digest(worker.source) != worker.source_sha256:
+                raise RuntimeError("Editor changed before publication")
+            if collect(project, False) != baseline:
+                raise ProjectChanged("Project changed before publication")
             with commit_fence():
                 # Backups and the durable journal precede every source replacement.
                 for row in rows:
@@ -336,12 +380,13 @@ def transact(project, changes, editor, package=False):
                 finally:
                     for staged in pending:
                         staged.unlink(missing_ok=True)
-            return dict(
-                status="committed",
-                transaction_id=transaction_id,
-                resources=rows,
-                validation=validation,
-                package=package_result,
-                import_status="passed",
-                editor_sha256=worker.source_sha256,
-            )
+        return dict(
+            status="committed",
+            transaction_id=transaction_id,
+            resources=rows,
+            validation=validation,
+            package=package_result,
+            import_status="passed",
+            editor_sha256=worker.source_sha256,
+            logs=str(logs),
+        )

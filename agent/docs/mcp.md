@@ -57,7 +57,7 @@ Native tools accept an optional `trace_id` (1-64 ASCII letters, digits, `_` or `
 
 `verify_project_workflow.py` exercises upstream scene editing and save, stale preview detection, refresh with changed pixels, conflicting publication, failed import retention and recovery. It verifies offline project operations, not attachment to an existing GUI editor. `verify_tracing.py` checks correlation, cursor bounds, privacy and a responsive engine query during actual resource validation.
 
-The same native adapter provides `engine_job_submit`, `engine_job_control` and `engine_job_result` for real imports, resource transactions and captures. See [Engine jobs](jobs.md) for dependency ordering, cancellation, process ownership and measurements.
+The same native adapter provides `engine_job_submit`, `engine_job_control` and `engine_job_result` for real imports, resource transactions and captures. `engine_resource_batch` collects member drafts and explicitly flushes them through one combined transaction. See [Engine jobs](jobs.md) for dependency ordering, cancellation, process ownership and measurements.
 
 ## Real scene sessions
 

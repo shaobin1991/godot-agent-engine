@@ -23,6 +23,7 @@ from engine_workspace import EngineWorkspace
 from job_scheduler import TERMINAL, JobScheduler
 from owned_process import run
 from project_files import collect
+from resource_batch import project_lease
 from runtime_projects import ROOT
 from verification_project import PROJECT, SCENE
 from verify_import import chunk
@@ -102,6 +103,64 @@ def bounds():
         assert final["state"] == "completed" and final["late_cancel"] and final["result"]["published"]
     finally:
         gate.set()
+        pool.close()
+
+
+def same_project_access():
+    pool = JobScheduler(workers=2)
+    first_started, second_started, writer_started = (threading.Event() for _ in range(3))
+    readers_done, writer_done = threading.Event(), threading.Event()
+
+    def held(started, done):
+        started.set()
+        while not done.wait(0.01):
+            checkpoint()
+
+    try:
+        first = pool.submit("read", "same", lambda: held(first_started, readers_done), access="read")["job_id"]
+        assert first_started.wait(5)
+        second = pool.submit("read", "same", lambda: held(second_started, readers_done), access="read")["job_id"]
+        assert second_started.wait(5), "Same-project readers did not overlap"
+        writer = pool.submit("write", "same", lambda: held(writer_started, writer_done))["job_id"]
+        later = pool.submit("read", "same", lambda: None, access="read")["job_id"]
+        assert pool.status(writer)["state"] == "queued"
+        readers_done.set()
+        assert writer_started.wait(5)
+        assert pool.status(later)["state"] == "queued", "Reader overtook a ready writer"
+        unrelated = pool.submit("write", "other", lambda: None)["job_id"]
+        assert wait_job(pool, unrelated)["state"] == "completed"
+        assert pool.status(writer)["state"] == "running"
+        writer_done.set()
+        assert all(wait_job(pool, identifier)["state"] == "completed" for identifier in [first, second, writer, later])
+        rejected(lambda: pool.submit("invalid", "same", lambda: None, access="invalid"))
+    finally:
+        readers_done.set()
+        writer_done.set()
+        pool.close()
+
+
+def lease_cancellation(project):
+    pool = JobScheduler(workers=2)
+    started, acquired = threading.Event(), threading.Event()
+
+    def copy_lease():
+        started.set()
+        with project_lease(project, wait=True):
+            acquired.set()
+
+    try:
+        with project_lease(project):
+            identifier = pool.submit("copy", "same", copy_lease, access="read")["job_id"]
+            assert started.wait(5)
+            pool.cancel(identifier)
+            assert wait_job(pool, identifier)["state"] == "canceled"
+            assert not acquired.is_set()
+            identifier = pool.submit("copy", "same", copy_lease, timeout=1, access="read")["job_id"]
+            assert wait_job(pool, identifier)["state"] == "timed_out"
+            assert not acquired.is_set()
+        identifier = pool.submit("copy", "same", copy_lease, access="read")["job_id"]
+        assert wait_job(pool, identifier)["state"] == "completed" and acquired.is_set()
+    finally:
         pool.close()
 
 
@@ -219,7 +278,7 @@ async def actual(projects, config):
         serial_ms = (time.perf_counter() - serial_start) * 1000
         parallel_start = time.perf_counter()
         for _ in range(3):
-            pair = [await submit(project=project) for project in projects]
+            pair = [await submit(project=projects[0]) for _ in range(2)]
             overlap = None
             while True:
                 rows = await asyncio.gather(*(status(identifier) for identifier in pair))
@@ -247,12 +306,8 @@ async def actual(projects, config):
             trace_id="scheduled-resource-flow",
         )
         rendered = await submit("scene_preview", after=[created], scene="res://late.tscn")
-        result = await wait(rendered)
-        assert result["state"] == "completed" and (await status(created))["state"] == "completed", result
-        response = await client.call_tool("engine_job_result", dict(job_id=rendered))
-        assert not response.isError and response.content[1].type == "image", response
-        width, height, pixel = pixels(base64.b64decode(response.content[1].data, validate=True))
-        assert (width, height) == (320, 180) and pixel(20, 20) == (61, 214, 160)
+        assert (await wait(created))["state"] == "completed"
+        # Drain correlation evidence before preview polling can evict it from the bounded journal.
         traces, cursor = [], None
         while True:
             page = await tool(client, "engine_trace_events", cursor=cursor, limit=200)
@@ -260,6 +315,12 @@ async def actual(projects, config):
             cursor = page["next_cursor"]
             if len(page["events"]) < 200:
                 break
+        result = await wait(rendered)
+        assert result["state"] == "completed" and (await status(created))["state"] == "completed", result
+        response = await client.call_tool("engine_job_result", dict(job_id=rendered))
+        assert not response.isError and response.content[1].type == "image", response
+        width, height, pixel = pixels(base64.b64decode(response.content[1].data, validate=True))
+        assert (width, height) == (320, 180) and pixel(20, 20) == (61, 214, 160)
         assert any(
             row["phase"] == "job_completed"
             and row.get("job_id") == created
@@ -279,8 +340,12 @@ async def actual(projects, config):
         # Cancel actual import work and exercise a deadline; no publication or source cache writes.
         unchanged = collect(projects[0])
         identifier = await submit()
+        peer = await submit("scene_preview")
         deadline = time.monotonic() + 15
-        while not (row := await status(identifier))["active_pids"]:
+        while True:
+            row, peer_row = await asyncio.gather(status(identifier), status(peer))
+            if row["active_pids"] and peer_row["active_pids"]:
+                break
             assert time.monotonic() < deadline and row["state"] not in TERMINAL, row
             await asyncio.sleep(0.01)
         handle = kernel.OpenProcess(0x100000, False, row["active_pids"][0])
@@ -292,11 +357,14 @@ async def actual(projects, config):
             assert kernel.WaitForSingleObject(handle, 5000) == 0
         finally:
             kernel.CloseHandle(handle)
+        peer_result = await wait(peer)
+        assert peer_result["state"] == "completed", peer_result
+        assert pixels(Path(peer_result["result"]["image_path"]).read_bytes())[2](20, 20) == (61, 214, 160)
         expired = await submit(timeout_seconds=1)
         timed = await wait(expired)
         assert timed["state"] == "timed_out" and not timed["active_pids"], timed
         assert collect(projects[0]) == unchanged
-        for identifier in [identifier, expired]:
+        for identifier in [identifier, peer, expired]:
             await tool(client, "engine_job_control", operation="release", job_id=identifier)
         # A resource constructor doing real work is stopped inside its private engine process.
         heavy = projects[0] / "heavy.gd"
@@ -367,12 +435,13 @@ script = ExtResource("1")
         ),
         benchmark_errors=0,
         benchmark_jobs=len(samples),
-        scope="Tiny independent texture-import fixtures, fresh private editor caches per import; warm capture reuses one renderer. Local samples, not a project-wide SLA.",
+        scope="Concurrent imports and preview of one source project, fresh private editor caches per job; warm capture reuses one renderer. Local samples, not a project-wide SLA.",
     )
 
 
 def main():
     bounds()
+    same_project_access()
     output = ROOT / "artifacts"
     workspace = "job-check-" + uuid.uuid4().hex[:12]
     before_workers = set((output / "engine-workers").glob("worker-*"))
@@ -391,6 +460,7 @@ def main():
                 (project / "project.godot").write_text(PROJECT, encoding="utf-8")
                 (project / "preview.tscn").write_text(SCENE, encoding="utf-8")
                 (project / "probe.png").write_bytes(png)
+            lease_cancellation(projects[0])
             owned_descendants(projects[0])
             visibility = job_visibility(projects[0])
             configuration = root / "configuration.json"
@@ -417,7 +487,9 @@ def main():
             "bounded queue/records and stale dependencies",
             "late commit cancellation semantics",
             "actual engine parent and child terminated on shutdown",
-            "independent actual imports overlap",
+            "same-project actual imports overlap",
+            "same-project read/write exclusion and writer fairness",
+            "canceling one same-project job preserves its rendering peer",
             "queries respond during engine work",
             "dependent rendering observes resource publication",
             "MCP result pixels",

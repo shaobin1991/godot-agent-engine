@@ -1,4 +1,4 @@
-"""Bounded real-work scheduling with explicit dependencies and per-project serialization."""
+"""Bounded real-work scheduling with dependencies and project read/write exclusion."""
 
 import contextvars
 import copy
@@ -15,7 +15,7 @@ TERMINAL = {"completed", "failed", "canceled", "timed_out", "dependency_failed"}
 
 
 class Job:
-    def __init__(self, scheduler, kind, key, function, dependencies, timeout):
+    def __init__(self, scheduler, kind, key, function, dependencies, timeout, access, writes):
         self.scheduler = scheduler
         self.function = function
         self.context = contextvars.copy_context()
@@ -30,6 +30,8 @@ class Job:
             phase="queued",
             dependencies=dependencies,
             key=key,
+            access=access,
+            writes=writes,
             timeout_seconds=timeout,
             queue_ms=None,
             run_ms=None,
@@ -95,8 +97,19 @@ class JobScheduler:
         for thread in self.threads:
             thread.start()
 
-    def submit(self, kind, key, function, dependencies=None, timeout=120):
+    def submit(self, kind, key, function, dependencies=None, timeout=120, *, access="write", writes=None):
         dependencies = [] if dependencies is None else dependencies
+        if access not in {"read", "write"}:
+            raise ValueError("Expected read or write project access")
+        if writes is not None and (
+            access != "write"
+            or not isinstance(writes, list)
+            or not 1 <= len(writes) <= 8
+            or any(not isinstance(name, str) or not name for name in writes)
+            or len(set(writes)) != len(writes)
+        ):
+            raise ValueError("Expected 1..8 distinct write paths, or null for whole-project access")
+        writes = None if writes is None else list(writes)
         if type(timeout) is not int or not 1 <= timeout <= 600:
             raise ValueError("Job timeout must be an integer from 1 to 600 seconds, including queue time")
         if not isinstance(dependencies, list) or len(dependencies) > 8 or len(set(dependencies)) != len(dependencies):
@@ -111,7 +124,7 @@ class JobScheduler:
                 raise RuntimeError("Job queue is full")
             if any(identifier not in self.jobs for identifier in dependencies):
                 raise ValueError("Dependency is unknown, foreign or released")
-            job = Job(self, kind, key, function, list(dependencies), timeout)
+            job = Job(self, kind, key, function, list(dependencies), timeout, access, writes)
             self.jobs[job.data["job_id"]] = job
             self.condition.notify_all()
             return self.status(job.data["job_id"])
@@ -124,7 +137,7 @@ class JobScheduler:
     def overview(self):
         with self.condition:
             self.expire_pending()
-            fields = ["job_id", "kind", "state", "phase", "key", "active_pids", "dependencies"]
+            fields = ["job_id", "kind", "state", "phase", "key", "access", "writes", "active_pids", "dependencies"]
             return dict(
                 workers=self.workers,
                 queue_limit=self.queue_limit,
@@ -180,9 +193,19 @@ class JobScheduler:
         job.context = None
         self.condition.notify_all()
 
+    @staticmethod
+    def conflicts(first, second):
+        a, b = first.data, second.data
+        if a["key"] != b["key"] or a["access"] == b["access"] == "read":
+            return False
+        if a["writes"] is None or b["writes"] is None:
+            return True
+        return bool(set(a["writes"]) & set(b["writes"]))
+
     def select(self):
         self.expire_pending()
-        running_keys = {job.data["key"] for job in self.jobs.values() if job.data["state"] == "running"}
+        running = [job for job in self.jobs.values() if job.data["state"] == "running"]
+        waiting = []
         for job in self.jobs.values():
             if job.data["state"] != "queued":
                 continue
@@ -198,7 +221,11 @@ class JobScheduler:
             if any(parent.data["state"] in TERMINAL - {"completed"} for parent in parents):
                 self.finish(job, "dependency_failed", "A dependency did not complete successfully")
                 continue
-            if any(parent.data["state"] != "completed" for parent in parents) or job.data["key"] in running_keys:
+            # Dependency-blocked writers must not block the readers they depend on.
+            if any(parent.data["state"] != "completed" for parent in parents):
+                continue
+            if any(self.conflicts(job, other) for other in running + waiting):
+                waiting.append(job)
                 continue
             job.data["state"] = "running"
             job.data["phase"] = "starting"

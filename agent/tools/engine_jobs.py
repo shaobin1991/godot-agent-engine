@@ -28,19 +28,22 @@ def prepare_preview(project, scene, width, height, render=False):
     output.mkdir(parents=True)
     if output.resolve() != OUTPUT.resolve() / identifier:
         raise ValueError("Job output escaped its owned directory")
-    with project_lease(project) as (project, folder), EngineWorkspace(EDITOR) as worker:
-        require_recovered(folder)
+    with EngineWorkspace(EDITOR) as worker:
         with tempfile.TemporaryDirectory(prefix="project-", dir=output) as directory:
             candidate = Path(directory) / "project"
             phase("copy")
-            files = collect(project, False)
-            for name, expected in files.items():
-                source, target = project / name, candidate / name
-                if source.resolve() != source:
-                    raise ValueError("Project contains redirected source files")
-                target.parent.mkdir(parents=True, exist_ok=True)
-                copy_file(source, target)
-                if digest(target) != expected:
+            with project_lease(project, wait=True) as (project, folder):
+                require_recovered(folder)
+                files = collect(project, False)
+                for name, expected in files.items():
+                    source, target = project / name, candidate / name
+                    if source.resolve() != source:
+                        raise ValueError("Project contains redirected source files")
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    copy_file(source, target)
+                    if digest(target) != expected:
+                        raise RuntimeError("Project changed during job copy")
+                if collect(project, False) != files:
                     raise RuntimeError("Project changed during job copy")
             phase("import")
             run_engine(worker, candidate, "", {}, output / "import.log", True)
@@ -102,7 +105,9 @@ def prepare_preview(project, scene, width, height, render=False):
                 image = output / "preview.png"
                 image.write_bytes(png)
                 result.update(image_path=str(image), image=frame)
-            if collect(project, False) != files:
-                raise RuntimeError("Source project changed during job execution")
+            with project_lease(project, wait=True) as (_, folder):
+                require_recovered(folder)
+                if collect(project, False) != files:
+                    raise RuntimeError("Source project changed during job execution")
             checkpoint()
             return result
