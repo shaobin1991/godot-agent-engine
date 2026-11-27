@@ -31,6 +31,9 @@
 | 图像 | `verify_visual.py`、`verify_visual_cases.py` | PNG 与 MCP 数据一致、重复状态、像素检查及非法输入 |
 | 导入 | `verify_import.py` | 首次/无变更导入、纹理产物、正常退出及损坏资源诊断 |
 | GUI 导入准备 | `verify_gui_imports.py` | 默认/feature 覆盖字体、带引号及不带引号的覆盖键、任务/事务/会话/预览刷新、配置恢复、缺失字体拒绝、旧快照保留与离屏生命周期 |
+| 私有文件复制 | `verify_file_copy.py` | 内容/元数据、副本独立、长 Unicode 路径、源缺失报错、取消及部分复制清理 |
+| 原生文档复用 | `verify_editor_docs.py` | 二进制哈希区分、有界不可变快照、真实冷/预置导入、缓存未重写、私有设置/存档、修改隔离及清理 |
+| 工程快照扫描 | `verify_project_files.py` | 源文件/缓存/导入产物清单、目录剪枝、内容变化、新增/删除、取消及重定向路径边界 |
 | 工程预览 | `verify_project_preview.py`、`verify_preview_workflow.py` | 独立场景、像素/尺寸、源工程保护、进程清理、新鲜度及五种刷新失败恢复 |
 
 脚本均位于 `agent/tools/`。预览检查在已忽略的产物目录生成独立临时工程，不需要外部应用资源。检查产生的日志、报告和图像保存在忽略的 `agent/artifacts/`。

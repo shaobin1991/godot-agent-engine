@@ -23,6 +23,8 @@ For example, submit a `resource_transaction` that creates `res://level.tscn`, th
 
 ## Isolation and parallelism
 
+Import-result manifests scan only the private candidate's `.godot/imported/` subtree. They retain project-relative paths, content hashes, cancellation and project-root boundary checks. Full source revision checks still run before copying and before returning the job result; producing this output manifest does not rehash unrelated source files.
+
 Imports and previews of the same resolved project run concurrently in private copies. Resource transactions with disjoint canonical write paths can also prepare, import and validate concurrently. The adapter derives the write paths from `changes`; callers cannot weaken these reservations. Status reports `access` and `writes` (null means whole-project access). Intersecting writes queue; imports/previews conservatively reserve a whole-project read and exclude writes. Ready conflicting jobs cannot be overtaken, while unrelated jobs can proceed. Use `after` when a task must observe another task's result.
 
 Resource publication acquires the project lease and checks the full source revision, including dependencies and scripts. If another task changed that revision, the transaction releases its candidate and revalidates on a fresh copy, up to three attempts within its original deadline. A changed destination still fails its expected-hash check; it is never silently overwritten. The response reports `validation_attempts` and the final attempt's `logs` directory. This conservative optimistic check avoids assuming that declared dependencies cover arbitrary script reads. Repeated concurrent edits may exhaust retries; retry from current source. Preparation/validation run in parallel; the final publication is exclusive.
@@ -56,7 +58,7 @@ Release a batch-owned job through `engine_resource_batch`, not `engine_job_contr
 
 ## Cancellation and lifecycle
 
-`engine_job_control(operation="cancel", job_id=...)` requests cancellation. Queued jobs stop immediately. Source enumeration, hashing and copying check cancellation between files or 1 MiB chunks; native work checks it while waiting for the owned engine process. Filesystem system calls and cleanup remain cooperative. The job reaches a terminal state only after its normal worker cleanup completes.
+`engine_job_control(operation="cancel", job_id=...)` requests cancellation. Queued jobs stop immediately. Source enumeration checks between files; hashing and Python copies check per 1 MiB chunk, while native Windows copies check progress callbacks. Engine work checks cancellation while waiting for the owned process. Filesystem system calls and cleanup remain cooperative. The job reaches a terminal state only after its normal worker cleanup completes.
 
 Resource publication has a short commit fence. Cancellation/deadline expiry is checked before entering it; once entered, publication or rollback finishes as one protected operation. A late cancellation can therefore return `completed` with `cancel_requested` and `late_cancel`, rather than claiming that a published write was canceled. A completed operation that crosses its deadline reports `deadline_exceeded_after_commit`. Interrupted publication still uses [resource recovery](resources.md).
 

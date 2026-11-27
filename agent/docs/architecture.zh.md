@@ -39,6 +39,12 @@ MCP 适配器使用 MCP SDK，通过一个 `engine_objects` 工具转发原生�
 
 ## 离屏渲染与资源副本
 
+工程快照在遍历时跳过已排除的元数据目录，包括 `.git`、`.codex` 和 `__pycache__`。纯源文件扫描跳过 `.godot`；包含缓存的扫描保留声明的导入缓存。参与快照的文件仍逐个计算内容哈希并检查解析后的路径边界，继续检测源文件变化与路径重定向。
+
+Windows worker 与预览副本使用原生文件复制的进度回调检查取消，并支持长 Unicode 路径；其他平台保留分块 Python 复制。副本仍相互独立、保留文件元数据，并接受原有的目标/源内容校验；这项优化不共享工程缓存或应用存档。
+
+私有编辑器配置可使用成功导入后捕获的原生文档进行初始化。适配器在内存中最多保留两份不可变快照，每份不超过 16 MiB，按编辑器可执行文件的精确哈希区分。每个 worker 都收到经过校验的私有副本，Godot 还会检查原生文档版本。不共享工程脚本/扩展文档、编辑器设置、应用数据和工程导入缓存。快照缺失或不受支持时照常冷初始化，适配器重启后快照丢失。
+
 [visual_client.py](../tools/visual_client.py) 管理固定 UI 的 OpenGL 工作进程，检查请求状态、修订号、PNG 格式与摘要。无界面服务与使用完整 Editor 的预览渲染器运行在独立进程中。两种预览工作进程均关闭自动渲染循环，收到请求后调用 `RenderingServer.force_draw(false)`。固定 UI 使用设为 `UPDATE_ONCE` 的 SubViewport，读取纹理并编码为 PNG；项目预览读取根视口纹理。原生 Agent 后台策略从创建开始阻止窗口显示或激活，OpenGL 仍需要受支持的 Windows 图形驱动。图像返回不依赖截图文件中转。
 
 [project_visual_client.py](../tools/project_visual_client.py) 与 [prepare_project_preview.py](../tools/prepare_project_preview.py) 管理一份已配置的工程副本，默认源是由[验证工程生成器](../tools/verification_project.py)准备在已忽略目录中的临时场景。[runtime_projects.py](../tools/runtime_projects.py)也在已忽略的产物目录准备 worker 工程配置，实际 worker 实现保留在源码中。源文件摘要用于识别新鲜度，候选副本通过能力检查、配套编辑器导入及场景渲染后才替换发布副本。失败时保留旧副本，实际渲染使用可丢弃副本，避免运行缓存修改发布资源。

@@ -45,7 +45,7 @@
 
 `engine_resource_transaction(project_path, changes, package=false)` 同批准备 1–8 个修改。每项包含 `resource`、`content`，以及可选的 `expected_sha256` 和 `encoding`。路径和预期哈希含义与上文相同。`encoding` 默认是 `utf8`；已有二进制 `.res` 内容使用 `base64`。每个资源解码后不超过 2 MiB。替换时通过编辑器资源加载器保留原 UID，新资源分配不同的 UID。验证引用时，所有候选资源都已就位，包括同一事务内新建的依赖。
 
-完整编辑器在独立配置、数据和缓存目录中导入候选工程，再由 ResourceLoader 与 ResourceSaver 加载、保存、重载整个集合。返回资源类型、UID、依赖路径、打包文件哈希和编辑器可执行文件哈希。仅发布验证后的资源文件，源工程导入缓存保持不变。
+完整编辑器在独立配置、数据和缓存目录中导入候选工程，再由 ResourceLoader 与 ResourceSaver 加载、保存、重载整个集合。返回资源类型、UID、依赖路径、打包文件哈希和编辑器可执行文件哈希。`editor_docs_seeded` 表示私有配置收到原生文档快照，不表示复用工程导入缓存。仅发布验证后的资源文件，源工程导入缓存保持不变。
 
 设置 `package=true` 时，PCKPacker 收集声明的依赖闭包（最多 256 个资源）、导入重映射、导入产物及资源/类缓存。第二个引擎进程在空工程挂载 PCK，核对文件哈希并加载根资源。返回位于已忽略的 `agent/artifacts/resource-sets/packages/` 下的本地 PCK 路径和哈希；按需保留或清理这些产物。不推断脚本动态加载和任意应用文件；这是资源级打包，不是平台游戏导出。
 

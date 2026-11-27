@@ -31,6 +31,9 @@ Inspect invoked helpers and build scripts before running them. `verify_editor.py
 | Images | `verify_visual.py`, `verify_visual_cases.py` | PNG/MCP data consistency, repeated state, pixel checks, and invalid input |
 | Import | `verify_import.py` | First and unchanged imports, texture outputs, clean exit, and corrupt resource diagnostics |
 | GUI import preparation | `verify_gui_imports.py` | Default/feature-overridden fonts, quoted and unquoted override keys, jobs/transactions/sessions/preview refresh, restored configuration, missing-font rejection, prior snapshot retention and offscreen lifecycle |
+| Private file copies | `verify_file_copy.py` | Contents/metadata, independent destinations, long Unicode paths, missing-source errors, cancellation and partial-copy cleanup |
+| Native documentation reuse | `verify_editor_docs.py` | Binary-hash keys, bounded immutable snapshots, cold/seeded real imports, unchanged cache reuse, private settings/saves, mutation isolation and cleanup |
+| Project snapshot scans | `verify_project_files.py` | Source/cache/import-output manifests, directory pruning, content changes, additions/deletions, cancellation and redirected-path boundaries |
 | Project previews | `verify_project_preview.py`, `verify_preview_workflow.py` | Independent scenes, pixels/dimensions, source isolation, worker cleanup, freshness, and five refresh failure phases |
 
 All scripts are in `agent/tools/`. Preview checks generate independent temporary projects under ignored artifacts and require no external application assets. Generated logs, reports, and images go into the ignored `agent/artifacts/` directory.

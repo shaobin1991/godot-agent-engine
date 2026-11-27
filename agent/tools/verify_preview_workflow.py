@@ -96,7 +96,7 @@ def rollback_checks():
 
                 with patch.object(prep, "_smoke", side_effect=smoke):
                     if phase == "copy":
-                        with patch.object(prep.shutil, "copy2", side_effect=OSError("Injected copy failure")):
+                        with patch.object(prep, "copy_file", side_effect=OSError("Injected copy failure")):
                             try:
                                 prep.prepare(False, verbose=False)
                             except OSError:

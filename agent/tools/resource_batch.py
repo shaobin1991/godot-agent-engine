@@ -200,6 +200,7 @@ def run_engine(worker, candidate, script, request, log_path, editor_mode=False):
                 with log_path.open("ab") as stream:
                     stream.write(("\n" + str(error) + "\n").encode("utf-8"))
                 raise
+        worker.remember_editor_docs()
         return None
     reports = [line.split(b":", 1)[1] for line in log.splitlines() if line.startswith(b"AGENT_RESOURCE_SET:")]
     if len(reports) != 1:
@@ -399,5 +400,6 @@ def prepare_transaction(project, changes, editor, package, expected_source):
             package=package_result,
             import_status="passed",
             editor_sha256=worker.source_sha256,
+            editor_docs_seeded=worker.editor_docs_seeded,
             logs=str(logs),
         )

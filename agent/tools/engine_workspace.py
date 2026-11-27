@@ -5,6 +5,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from editor_docs import native_docs
 from project_files import copy_file, digest
 from runtime_projects import ROOT
 
@@ -28,6 +29,8 @@ class EngineWorkspace:
             if digest(self.binary) != self.source_sha256 or digest(self.source) != self.source_sha256:
                 raise RuntimeError("Editor changed while preparing its private worker")
             (self.binary.parent / "_sc_").touch()
+            self.docs = self.binary.parent / "editor_data/cache"
+            self.editor_docs_seeded = native_docs.seed(self.docs, self.source_sha256)
             for name in ["user-data", "user-cache", "temp"]:
                 (self.root / name).mkdir()
             self.probe_project = self.root / "probe"
@@ -47,6 +50,9 @@ class EngineWorkspace:
 
     def __enter__(self):
         return self
+
+    def remember_editor_docs(self):
+        native_docs.remember(self.docs, self.source_sha256)
 
     def __exit__(self, *_):
         # Windows can retain an exited executable's image mapping briefly.

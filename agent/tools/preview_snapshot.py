@@ -5,7 +5,7 @@ import shutil
 from typing import Any
 
 from paths import PREVIEW_WORKSPACE
-from project_files import collect, digest  # noqa: F401
+from project_files import collect, copy_file, digest  # noqa: F401
 
 RUNTIME = PREVIEW_WORKSPACE / "runtime/project"
 
@@ -71,7 +71,7 @@ def materialize(stage, manifest):
         if not target.resolve().is_relative_to(RUNTIME.resolve()):
             raise RuntimeError("Invalid manifest resource path")
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(stage / name, target)
+        copy_file(stage / name, target)
         if digest(target) != h:
             raise RuntimeError("Runtime workspace copy changed: " + name)
     return RUNTIME

@@ -47,9 +47,7 @@ def prepare_preview(project, scene, width, height, render=False):
                     raise RuntimeError("Project changed during job copy")
             phase("import")
             run_engine(worker, candidate, "", {}, output / "import.log", True)
-            imported = {
-                name: value for name, value in collect(candidate).items() if name.startswith(".godot/imported/")
-            }
+            imported = collect(candidate, imported_only=True)
             import_manifest = output / "imported-files.json"
             import_manifest.write_text(json.dumps(imported, sort_keys=True) + "\n", encoding="utf-8")
             result = dict(

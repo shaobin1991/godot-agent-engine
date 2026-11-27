@@ -11,6 +11,7 @@ from engine_workspace import EngineWorkspace
 from owned_process import run as run_owned
 from paths import ENGINE_ROOT, PREVIEW_SCENE, PREVIEW_WORKSPACE, PROJECT_SOURCE
 from preview_snapshot import collect
+from project_files import copy_file
 from resource_batch import project_lease, require_recovered, run_engine
 from trace_journal import journal
 from verify_native import ROOT
@@ -126,10 +127,10 @@ def _prepare(import_with_editor):
         for name, h in files.items():
             target = candidate / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(SOURCE / name, target)
+            copy_file(SOURCE / name, target)
             if hashlib.sha256(target.read_bytes()).hexdigest() != h:
                 raise RuntimeError("Source changed during copy: " + name)
-        shutil.copy2(ROOT / "workers/preview_override.cfg", candidate / "override.cfg")
+        copy_file(ROOT / "workers/preview_override.cfg", candidate / "override.cfg")
         copy_ms = (time.perf_counter() - copy_start) * 1000
         import_start = time.perf_counter()
         if import_with_editor:

@@ -1,7 +1,9 @@
 """Project source/import-cache hashes shared by isolated editing workflows."""
 
 import hashlib
+import os
 import shutil
+from pathlib import Path
 
 from worker_control import checkpoint
 
@@ -9,6 +11,11 @@ CACHE_NAMES = {"uid_cache.bin", "global_script_class_cache.cfg", "scene_groups_c
 
 
 def copy_file(source, destination):
+    if os.name == "nt":
+        from windows_copy import copy_file as native_copy
+
+        native_copy(source, destination)
+        return
     with source.open("rb") as reader, destination.open("wb") as writer:
         while chunk := reader.read(1024 * 1024):
             checkpoint()
@@ -27,19 +34,35 @@ def digest(path):
     return value.hexdigest()
 
 
-def collect(root, caches=True):
+def collect(root, caches=True, *, imported_only=False):
     result = {}
-    for path in root.rglob("*"):
+    resolved_root = root.resolve()
+    for directory, directories, filenames in os.walk(root):
         checkpoint()
-        relative = path.relative_to(root)
-        if any((part in {".git", ".codex", "__pycache__"} for part in relative.parts)):
-            continue
-        if relative.parts[0] == ".godot" and (
-            not caches or len(relative.parts) < 2 or relative.parts[1] not in CACHE_NAMES | {"imported"}
-        ):
-            continue
-        if path.is_file():
-            if not path.resolve().is_relative_to(root.resolve()):
-                raise RuntimeError("Snapshot file escapes project root: " + str(path))
-            result[relative.as_posix()] = digest(path)
+        parent = Path(directory).relative_to(root)
+        directories[:] = [
+            name
+            for name in directories
+            if name not in {".git", ".codex", "__pycache__"}
+            and not (imported_only and not parent.parts and name != ".godot")
+            and not (imported_only and parent.parts == (".godot",) and name != "imported")
+            and not (not parent.parts and name == ".godot" and not caches)
+            and not (parent.parts == (".godot",) and name not in CACHE_NAMES | {"imported"})
+        ]
+        for name in filenames:
+            checkpoint()
+            relative = parent / name
+            if imported_only and relative.parts[:2] != (".godot", "imported"):
+                continue
+            if name in {".git", ".codex", "__pycache__"}:
+                continue
+            if relative.parts[0] == ".godot" and (
+                not caches or len(relative.parts) < 2 or relative.parts[1] not in CACHE_NAMES | {"imported"}
+            ):
+                continue
+            path = root / relative
+            if path.is_file():
+                if not path.resolve().is_relative_to(resolved_root):
+                    raise RuntimeError("Snapshot file escapes project root: " + str(path))
+                result[relative.as_posix()] = digest(path)
     return dict(sorted(result.items()))
