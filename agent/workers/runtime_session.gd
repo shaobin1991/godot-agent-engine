@@ -2,6 +2,7 @@ extends AgentSceneTree
 
 const Values = preload("scene_values.gd")
 const Snapshots = preload("scene_snapshots.gd")
+const Shutdown = preload("scene_shutdown.gd")
 const NODE_CLASSES = ["Node", "Node2D", "Node3D", "Control", "ColorRect", "Label", "Button", "Sprite2D", "MeshInstance3D",
 	"Camera2D", "Camera3D", "StaticBody2D", "RigidBody2D", "CharacterBody2D", "CollisionShape2D",
 	"StaticBody3D", "RigidBody3D", "CharacterBody3D", "CollisionShape3D", "CanvasLayer"]
@@ -20,6 +21,8 @@ var handles = {}
 var object_ids = {}
 var owned_resources = {}
 var input_events = []
+var pointer_buttons = 0
+var pointer_position := Vector2.ZERO
 var rendering = false
 var export_serial = 0
 var startup_error = ""
@@ -60,11 +63,32 @@ func _agent_before_step(_delta):
 	logical_tick += 1
 	revision += 1
 	for request in input_events:
-		var event = InputEventAction.new()
-		event.action = request.action
-		event.pressed = request.pressed
-		event.strength = request.strength
-		Input.parse_input_event(event)
+		if request.get("kind", "action") == "pointer_motion":
+			var event = InputEventMouseMotion.new()
+			event.position = Vector2(request.x, request.y)
+			event.global_position = event.position
+			event.relative = event.position - pointer_position
+			event.button_mask = pointer_buttons
+			pointer_position = event.position
+			Input.parse_input_event(event)
+		elif request.get("kind", "action") == "pointer":
+			var event = InputEventMouseButton.new()
+			event.position = Vector2(request.x, request.y)
+			event.global_position = event.position
+			event.button_index = request.button
+			event.pressed = request.pressed
+			var mask = 1 << (request.button - 1)
+			pointer_buttons = (pointer_buttons | mask) if request.pressed else (pointer_buttons & ~mask)
+			event.button_mask = pointer_buttons
+			pointer_position = event.position
+			Input.parse_input_event(event)
+		else:
+			var event = InputEventAction.new()
+			event.action = request.action
+			event.pressed = request.pressed
+			event.strength = request.strength
+			Input.parse_input_event(event)
+		Input.flush_buffered_events()
 	input_events.clear()
 	Input.flush_buffered_events()
 
@@ -176,10 +200,14 @@ func _arguments(params, allowed, required = []):
 
 func _agent_request(method, params):
 	var ready = ensure_world()
-	if not ready.ok and method not in ["runtime.status", "runtime.describe", "runtime.snapshot_restore", "runtime.snapshot_release", "runtime.pause", "runtime.resume"]:
+	if not ready.ok and method not in ["runtime.status", "runtime.describe", "runtime.snapshot_restore", "runtime.snapshot_release", "runtime.pause", "runtime.resume", "runtime.prepare_close"]:
 		return {"error": {"code": -32000, "message": ready.error}}
 	var result
 	match method:
+		"runtime.prepare_close":
+			result = _arguments(params, [])
+			if result.ok:
+				result = Shutdown.prepare(self)
 		"runtime.status":
 			result = _arguments(params, [])
 			if result.ok:
@@ -209,6 +237,7 @@ func _agent_request(method, params):
 				result = values.ok(_status())
 		"runtime.step": result = _step(params)
 		"runtime.input": result = queue_input(params)
+		"runtime.pointer": result = queue_pointer(params)
 		"runtime.snapshot_create":
 			result = _arguments(params, ["properties"])
 			if result.ok:
@@ -469,6 +498,25 @@ func queue_input(params):
 	if not params.action is String or not InputMap.has_action(params.action) or not params.pressed is bool or typeof(strength) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(strength)) or strength < 0 or strength > 1 or input_events.size() >= 64:
 		return values.fail("Expected a known action, boolean pressed, strength 0..1 and fewer than 64 pending inputs")
 	input_events.append({"action": params.action, "pressed": params.pressed, "strength": strength if params.pressed else 0.0})
+	return values.ok({"queued": input_events.size(), "applies_before_next_physics_step": true})
+
+
+func queue_pointer(params):
+	var checked = _arguments(params, ["x", "y", "button", "pressed"], ["x", "y"])
+	if not checked.ok:
+		return checked
+	var button = params.get("button", 1)
+	if not values.integer(button, 1, 3) or (params.has("pressed") and not params.pressed is bool) or input_events.size() >= 64 or (not params.has("pressed") and params.has("button")):
+		return values.fail("Expected optional boolean pressed, button 1..3 only with pressed, and fewer than 64 pending inputs")
+	for key in ["x", "y"]:
+		if typeof(params[key]) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(params[key])):
+			return values.fail("Expected finite viewport coordinates")
+	if params.x < 0 or params.y < 0 or params.x >= root.size.x or params.y >= root.size.y:
+		return values.fail("Pointer is outside the session viewport")
+	if params.has("pressed"):
+		input_events.append({"kind": "pointer", "x": params.x, "y": params.y, "button": button, "pressed": params.pressed})
+	else:
+		input_events.append({"kind": "pointer_motion", "x": params.x, "y": params.y})
 	return values.ok({"queued": input_events.size(), "applies_before_next_physics_step": true})
 
 

@@ -125,6 +125,8 @@ func restore_physics(root_node, bodies):
 
 
 func create(declarations):
+	if context.pointer_buttons != 0 or context.input_events.any(func(event): return str(event.get("kind", "action")).begins_with("pointer")):
+		return fail("Release and step pointer input before taking a snapshot")
 	if not context.is_controlled_paused() or snapshots.size() >= 8:
 		return fail("Snapshots require a paused session and fewer than eight retained snapshots")
 	if not declarations is Array or declarations.size() > 32:
@@ -226,6 +228,8 @@ func create(declarations):
 
 
 func restore(identifier):
+	if context.pointer_buttons != 0 or context.input_events.any(func(event): return str(event.get("kind", "action")).begins_with("pointer")):
+		return fail("Release and step pointer input before restoring a snapshot")
 	if not context.is_controlled_paused() or not snapshots.has(identifier):
 		return fail("Snapshot is unknown, foreign, released, or the session is running")
 	var snapshot = snapshots[identifier]

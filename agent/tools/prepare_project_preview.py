@@ -11,7 +11,7 @@ from engine_workspace import EngineWorkspace
 from owned_process import run as run_owned
 from paths import ENGINE_ROOT, PREVIEW_SCENE, PREVIEW_WORKSPACE, PROJECT_SOURCE
 from preview_snapshot import collect
-from resource_batch import project_lease, require_recovered
+from resource_batch import project_lease, require_recovered, run_engine
 from trace_journal import journal
 from verify_native import ROOT
 
@@ -138,18 +138,13 @@ def _prepare(import_with_editor):
             owned(imported)
             if imported.exists():
                 shutil.rmtree(imported)
-            with EngineWorkspace(EDITOR) as worker:
-                result = run_owned(
-                    [str(worker.binary), "--headless", "--editor", "--path", str(candidate), "--import"],
-                    timeout=120,
-                    env=worker.env,
-                )
-            (ROOT / "artifacts/project-import.log").write_bytes(result.stdout)
-            import_log = (ROOT / "artifacts/project-import.log").read_text(encoding="utf-8", errors="replace")
-            if result.returncode or "ERROR:" in import_log or "Scan thread aborted" in import_log:
+            try:
+                with EngineWorkspace(EDITOR) as worker:
+                    run_engine(worker, candidate, "", {}, ROOT / "artifacts/project-import.log", True)
+            except RuntimeError as error:
                 raise RuntimeError(
                     "Candidate import failed; old snapshot retained; inspect artifacts/project-import.log"
-                )
+                ) from error
         import_ms = (time.perf_counter() - import_start) * 1000
         smoke_start = time.perf_counter()
         journal.emit("render_validation")

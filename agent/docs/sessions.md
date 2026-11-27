@@ -12,6 +12,10 @@ Call `engine_session_open(project_path, scene, physics_hz=60, rendering=false, w
 
 `engine_session_call(session_id, operation, params={}, timeout_seconds=30)` sends a serialized call to that session. Calls to separate sessions may run concurrently. Timeout is 0.1–120 seconds; expiry closes the owned process tree, because a script may be stuck inside a setter or callback. A call does not provide a code sandbox or prevent trusted code from accessing the machine.
 
+Closing a session stops its audio players, frees the isolated scene and autoload children, and drains native iterations while waiting up to two seconds for weakly observed playbacks to retire. These are shutdown frames after the last collected observation, not additional replay samples. Cleanup errors remain failures before the owned process is terminated. This does not establish audible output or device latency.
+
+An error reported after worker termination still releases the closed session's capacity. Adapter shutdown attempts every session before reporting cleanup failures; sessions whose workspace cleanup failed remain available for diagnosis.
+
 ## Objects and values
 
 Use `describe` for allowlisted node/resource classes and limits, `status` for state, `find` with a scene-relative `path`, and `nodes` with optional `parent`, `offset` and `limit` (1–32). Object descriptions contain scoped handles. `get` takes `handle` and up to 16 `properties`; `set` takes `handle`, `property`, `value`. Properties come from the actual runtime property list; `script`, `owner`, `scene_file_path` and read-only fields cannot be assigned. Setters are checked by reading the result back. Arbitrary method invocation is unavailable.
@@ -22,11 +26,15 @@ Primitive JSON values and arrays are supported. Vectors, colors and transforms u
 
 ## Controlled execution
 
+Cold session imports temporarily defer `gui/theme/custom_font` and `gui/theme/custom` in the isolated copy's `project.godot`, so their import data can be generated before ThemeDB loads them. Original bytes are restored even on failure. Runtime uses the original settings; missing or invalid GUI resources still fail normal loading.
+
 `step` accepts `steps` (1–600) and optional `delta`, which must equal `1/physics_hz`. Each step runs one complete native main-loop iteration with exactly one real physics frame, including script callbacks, 2D/3D physics and normal deferred processing. The reply reports actual advancement; it is not a synthetic counter. `resume` runs paced iterations; `pause` acknowledges only between complete iterations. Control pause is separate from the game's `SceneTree.paused` flag. Paused requests do not automatically run physics or process callbacks.
 
 `input` queues a known InputMap `action`, boolean `pressed` and optional `strength` (0–1), at most 64 events. Events are delivered before the next controlled frame. This supports action-based scripted replay; it does not emulate every operating-system input device.
 
 ## Declared snapshots and rollback
+
+`pointer` queues viewport `x`, `y`, boolean `pressed` and optional `button` (1 left, 2 right, 3 middle). Omit `pressed` and `button` for motion. Motion carries relative displacement and the held-button mask; queued out-and-back events remain ordered within a frame. Coordinates must be inside the configured viewport. Pointer and action events share the 64-event queue and are delivered through native input before the next frame. Press and release explicitly. This exercises event-based UI/game input without moving the desktop cursor; it does not virtualize physical cursor polling or certify OS/device input. Snapshot creation/restoration requires all pointer events to be stepped and buttons released, because pointer device state is outside snapshot scope.
 
 `snapshot_create` accepts optional `properties: [{"handle":"...","properties":["runtime_counter"]}]` (32 targets, 32 names each). Stored node properties are captured automatically; explicitly declare non-storage script fields and resource fields needed by the experiment. Snapshots support at most 512 InputMap actions. Up to eight snapshots capture a graph of at most 512 nodes, 256 resources and a bounded 32 MiB file/estimated resource graph. Node references are remapped within the captured root; mutable resource aliases are preserved through one Godot deep-duplication operation. Script references retain their original project paths.
 

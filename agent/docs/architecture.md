@@ -55,6 +55,8 @@ The existing MCP adapter owns a bounded two-worker scheduler. It copies request 
 
 ## Real scene sessions
 
+`import_settings.py` defers GUI resources and their declared feature overrides only while importing the private project copy. The shared import path restores the original configuration, then checks normal startup in the import profile when GUI settings may be present. Missing or invalid fonts/themes remain failures across imports, transactions, preview refreshes and sessions. Pointer input joins the action queue as bounded dictionaries and is dispatched as native mouse-button events; it does not use desktop input automation.
+
 `AgentSceneTree` reuses native STDIO and JSON-RPC. It handles requests between complete `Main::iteration()` calls; input is delivered before an iteration so just-pressed flags apply to that physics frame. The small `Main::get_fixed_fps()` accessor validates the actual parsed frame driver against the copied project's physics rate. It does not change ordinary SceneTree or physics behavior.
 
 `scene_sessions.py` owns imported project copies, private profiles and process trees. `runtime_session.gd` implements explicit object/resource operations; `scene_values.gd` validates typed values. `scene_snapshots.gd` uses one native Resource deep-duplication operation with PackedScene and ResourceSaver, preserving mutable aliases and original script references. Restoration replaces the declared graph and invalidates handles by generation. See [Real scene sessions](sessions.md) for interfaces and exclusions. Both original preview clients also use private profiles and owned process trees.

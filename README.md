@@ -4,6 +4,17 @@ English | [简体中文](README.zh.md)
 
 An experimental Godot fork for coding agents. Structured calls, controlled execution, and visual feedback let agents query the engine, change isolated experiment state, inspect results, and handle failures. The external agent host provides model planning and conversation; this project provides engine execution and feedback.
 
+## Agent-driven validation
+
+A controlled scene session keeps input, simulation, state inspection and images in one workflow:
+
+- Replay InputMap action presses, holds and releases without taking desktop focus.
+- Advance a specified number of physics frames, then inspect runtime properties without wall-clock waiting to choose the sample time.
+- Capture off-screen PNGs together with selected state without advancing physics, making logic and visuals easier to compare at the same simulation step.
+- Repeat checks in isolated project copies with private user data and automatic worker cleanup, reducing setup work and the risk of changing the source project.
+
+These controls make execution and validation easier to observe and automate. End-to-end time, tool-call and token savings depend on the workload and are not guaranteed by these controls. Code quality still depends on the external agent and its tools. See [Real scene sessions](agent/docs/sessions.md) for input, rendering and replay boundaries.
+
 ## Implemented AI / agent capabilities
 
 | Capability | Current implementation |
@@ -17,7 +28,7 @@ An experimental Godot fork for coding agents. Structured calls, controlled execu
 | MCP integration | Coding-Solo/godot-mcp supplies general project tools. A thin Python MCP adapter exposes native engine queries, owned objects, experiment snapshots, compound operations, and isolated previews. |
 | Editing feedback and tracing | Upstream scene edits flow through freshness checks, candidate import and pixel-verified refresh. Failed refresh retains the prior copy. Bounded request traces correlate native tool phases without recording resource contents. |
 | Resource transactions | Stage up to eight `.tscn`/`.tres`/binary `.res` changes together, import and validate with the full editor, preserve existing UIDs, coordinate writers and recover interrupted publication. Optional PCK packaging includes declared/imported dependencies and independent reload verification. |
-| Controlled simulation and rollback | Pause/resume real scenes, advance exactly N native physics frames at a fixed delta, inject action input, and restore declared scene/resource/2D/3D rigid-body state. Failed compound edits use the same bounded snapshot mechanism. |
+| Controlled simulation and rollback | Pause/resume real scenes, advance exactly N native physics frames at a fixed delta, inject action and viewport-pointer input, and restore declared scene/resource/2D/3D rigid-body state. Failed compound edits use the same bounded snapshot mechanism. |
 | On-demand off-screen rendering | Separate OpenGL workers render fixed UI and real 2D/3D scenes without showing or activating engine-owned windows. Session captures return actual PNG pixels and inspected state without advancing physics. Workers have private profiles and owned process-tree cleanup. |
 | Preview copy management | Build capabilities and source freshness are checked before importing and running isolated copies. Full refresh validates a candidate before publication and restores the previous copy on failure. Runtime caches are separate from published copies. |
 

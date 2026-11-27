@@ -58,6 +58,8 @@ MCP 适配器使用 MCP SDK，通过一个 `engine_objects` 工具转发原生�
 
 ## 真实场景会话
 
+`import_settings.py` 仅在私有副本导入期间暂缓 GUI 资源及声明的 feature 覆盖。公共导入入口恢复原始配置；可能包含 GUI 设置时，在导入配置中检查正常启动。缺失或无效字体/主题在导入、资源事务、预览刷新和会话中仍按失败处理。鼠标输入以有界字典加入动作队列，再作为原生鼠标按钮事件分派，不使用桌面输入自动化。
+
 `AgentSceneTree` 复用原生 STDIO 与 JSON-RPC，在完整的 `Main::iteration()` 之间处理请求。输入在迭代之前送达，使 just-pressed 标记对应本物理帧。小型 `Main::get_fixed_fps()` 访问器用于将实际解析的帧驱动与工程副本物理频率核对，不改变普通 SceneTree 或物理行为。
 
 `scene_sessions.py` 管理已导入的工程副本、私有配置和所属进程树。`runtime_session.gd` 实现明确的对象/资源操作，`scene_values.gd` 检查数据类型。`scene_snapshots.gd` 通过一次原生 Resource 深复制配合 PackedScene、ResourceSaver，保留可变资源共享关系和原始脚本引用。恢复替换声明的节点图，并按代数使旧句柄失效。接口和排除项见[真实场景会话](sessions.zh.md)；原有两类预览客户端同样使用私有配置和所属进程树。

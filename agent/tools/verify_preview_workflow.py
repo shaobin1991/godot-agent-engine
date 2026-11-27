@@ -6,7 +6,6 @@ import hashlib
 import json
 import os
 import shutil
-import subprocess
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -105,14 +104,7 @@ def rollback_checks():
                             else:
                                 raise AssertionError("Copy failure was ignored")
                     elif phase == "editor-import":
-                        original_run = prep.run_owned
-
-                        def fail_import(args, **kwargs):
-                            if "--editor" in args:
-                                return subprocess.CompletedProcess(args, 1, stdout=b"Injected import failure")
-                            return original_run(args, **kwargs)
-
-                        with patch.object(prep, "run_owned", side_effect=fail_import):
+                        with patch.object(prep, "run_engine", side_effect=RuntimeError("Injected import failure")):
                             try:
                                 prep.prepare(True, verbose=False)
                             except RuntimeError as error:

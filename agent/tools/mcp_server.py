@@ -393,6 +393,7 @@ def engine_session_call(
         "resume",
         "step",
         "input",
+        "pointer",
         "snapshot_create",
         "snapshot_restore",
         "snapshot_release",

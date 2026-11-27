@@ -252,6 +252,7 @@ class SceneSession:
             self.stack.close()
 
     def close(self):
+        cleanup_error = None
         self.control.stopped.set()
         if not self.started.is_set() and self.rpc is not None:
             self.rpc.close()
@@ -264,9 +265,14 @@ class SceneSession:
                     if not self.rpc.closed and self.rpc.process.poll() is None:
                         token = current_job.set(None)
                         try:
+                            response = self.rpc.call("runtime.prepare_close", timeout=5)
+                            if "error" in response:
+                                raise RuntimeError(str(response["error"]))
+                            self.shutdown = response["result"]
                             self.rpc.call("server.shutdown", timeout=2)
                             self.rpc.process.wait(timeout=3)
                         except Exception as error:
+                            cleanup_error = error
                             journal.emit("session_forced_close", error_type=type(error).__name__)
                         finally:
                             current_job.reset(token)
@@ -276,6 +282,8 @@ class SceneSession:
         with self.operation_lock:
             self._cleanup()
             self.state = "closed"
+        if cleanup_error is not None:
+            raise RuntimeError("Scene-session shutdown cleanup failed") from cleanup_error
 
 
 class SceneSessions:
@@ -310,10 +318,18 @@ class SceneSessions:
 
     def close(self, identity):
         session = self.get(identity)
-        session.close()
-        with self.lock:
-            self.sessions.pop(identity, None)
-        return dict(closed=True, session_id=identity, log_path=str(session.output / "runtime.log"))
+        try:
+            session.close()
+        finally:
+            if session.state == "closed":
+                with self.lock:
+                    self.sessions.pop(identity, None)
+        return dict(
+            closed=True,
+            session_id=identity,
+            log_path=str(session.output / "runtime.log"),
+            shutdown=getattr(session, "shutdown", None),
+        )
 
     def close_all(self):
         with self.lock:
@@ -327,7 +343,7 @@ class SceneSessions:
                 session.close()
             except BaseException as error:
                 failures.append(error)
+        with self.lock:
+            self.sessions = {key: value for key, value in self.sessions.items() if value.state != "closed"}
         if failures:
             raise RuntimeError("Scene session cleanup failed") from failures[0]
-        with self.lock:
-            self.sessions.clear()

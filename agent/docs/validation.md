@@ -30,6 +30,7 @@ Inspect invoked helpers and build scripts before running them. `verify_editor.py
 | Snapshots and MCP | `verify_snapshots.py`, `verify_mcp.py` | Experiment state restoration, tool discovery, strict arguments, and rollback after compound operation failures |
 | Images | `verify_visual.py`, `verify_visual_cases.py` | PNG/MCP data consistency, repeated state, pixel checks, and invalid input |
 | Import | `verify_import.py` | First and unchanged imports, texture outputs, clean exit, and corrupt resource diagnostics |
+| GUI import preparation | `verify_gui_imports.py` | Default/feature-overridden fonts, quoted and unquoted override keys, jobs/transactions/sessions/preview refresh, restored configuration, missing-font rejection, prior snapshot retention and offscreen lifecycle |
 | Project previews | `verify_project_preview.py`, `verify_preview_workflow.py` | Independent scenes, pixels/dimensions, source isolation, worker cleanup, freshness, and five refresh failure phases |
 
 All scripts are in `agent/tools/`. Preview checks generate independent temporary projects under ignored artifacts and require no external application assets. Generated logs, reports, and images go into the ignored `agent/artifacts/` directory.
@@ -43,5 +44,7 @@ Verification scripts write local reports to the ignored `agent/artifacts/` direc
 Actual image checks require a graphical session. Static PNGs do not establish sustained frame performance, and two-node snapshots do not establish complete game rollback.
 
 ## Real scene sessions
+
+`python agent/tools/verify_session_input.py` additionally checks cold default-font import, copied configuration restoration after an exception, native Button press/hold/release delivery, ordered held-button motion within a frame, bounded audio-playback retirement on close, pointer validation and snapshot boundaries, source preservation and no visible/focused windows. It uses the repository's existing font in an owned temporary project.
 
 The same native MCP adapter provides `engine_session_open`, `engine_session_call` and `engine_session_control`. See [Real scene sessions](sessions.md) for object/resource lifetimes, export, exact physics stepping, declared rollback, 2D/3D capture and verification commands. Sessions use private profiles, project copies and owned process trees; snapshots exclude VM stacks, contact/solver caches, GPU and external state.

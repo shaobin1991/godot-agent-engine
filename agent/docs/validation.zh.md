@@ -30,6 +30,7 @@
 | 快照与 MCP | `verify_snapshots.py`、`verify_mcp.py` | 实验状态恢复、工具发现、严格参数及组合失败回滚 |
 | 图像 | `verify_visual.py`、`verify_visual_cases.py` | PNG 与 MCP 数据一致、重复状态、像素检查及非法输入 |
 | 导入 | `verify_import.py` | 首次/无变更导入、纹理产物、正常退出及损坏资源诊断 |
+| GUI 导入准备 | `verify_gui_imports.py` | 默认/feature 覆盖字体、带引号及不带引号的覆盖键、任务/事务/会话/预览刷新、配置恢复、缺失字体拒绝、旧快照保留与离屏生命周期 |
 | 工程预览 | `verify_project_preview.py`、`verify_preview_workflow.py` | 独立场景、像素/尺寸、源工程保护、进程清理、新鲜度及五种刷新失败恢复 |
 
 脚本均位于 `agent/tools/`。预览检查在已忽略的产物目录生成独立临时工程，不需要外部应用资源。检查产生的日志、报告和图像保存在忽略的 `agent/artifacts/`。
@@ -43,5 +44,7 @@
 实际图像检查需要图形会话；静态 PNG 不证明持续帧性能，两节点快照也不证明完整游戏回滚。
 
 ## 真实场景会话
+
+`python agent/tools/verify_session_input.py` 另外检查默认字体冷导入、异常后的副本配置恢复、原生 Button 按下／保持／释放、帧内保持按键时的移动顺序、关闭时有界等待音频播放实例释放、鼠标输入校验及快照边界、源保持和无显示／抢焦点窗口。测试在托管临时工程中使用仓库已有字体。
 
 同一原生 MCP 适配器提供 `engine_session_open`、`engine_session_call`、`engine_session_control`。对象/资源生命周期、导出、精确物理步进、声明回滚、2D/3D 捕获和验证命令见[真实场景会话](sessions.zh.md)。会话使用私有配置、工程副本和所属进程树；快照不包含 VM 调用栈、接触/求解器缓存、GPU 和外部状态。

@@ -12,10 +12,11 @@ import subprocess
 import tempfile
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 from engine_workspace import EngineWorkspace
+from import_settings import deferred_gui_import
 from owned_process import run
 from project_files import collect, copy_file, digest
 from runtime_projects import ROOT
@@ -175,12 +176,13 @@ def run_engine(worker, candidate, script, request, log_path, editor_mode=False):
     command = [str(worker.binary), "--headless", "--path", str(candidate)]
     command += ["--editor", "--import"] if editor_mode else ["--script", str(ROOT / "workers" / script)]
     try:
-        result = run(
-            command,
-            input=(json.dumps(request) + "\n").encode(),
-            timeout=120,
-            env=worker.env,
-        )
+        with deferred_gui_import(candidate) if editor_mode else nullcontext(False) as check_configuration:
+            result = run(
+                command,
+                input=(json.dumps(request) + "\n").encode(),
+                timeout=120,
+                env=worker.env,
+            )
     except subprocess.TimeoutExpired as error:
         log_path.write_bytes((error.stdout or b"") + (error.stderr or b""))
         raise
@@ -189,6 +191,15 @@ def run_engine(worker, candidate, script, request, log_path, editor_mode=False):
     if result.returncode or b"ERROR:" in log or b"Scan thread aborted" in log:
         raise RuntimeError("Resource worker failed; original retained; inspect " + str(log_path))
     if editor_mode:
+        if check_configuration:
+            from project_capabilities import require
+
+            try:
+                require(worker.binary, {}, project=candidate, env=worker.env)
+            except RuntimeError as error:
+                with log_path.open("ab") as stream:
+                    stream.write(("\n" + str(error) + "\n").encode("utf-8"))
+                raise
         return None
     reports = [line.split(b":", 1)[1] for line in log.splitlines() if line.startswith(b"AGENT_RESOURCE_SET:")]
     if len(reports) != 1:
