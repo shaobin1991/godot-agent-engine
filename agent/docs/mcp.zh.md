@@ -1,12 +1,14 @@
 # MCP 接入
 
+预构建运行包的安装见[发布指南](release.zh.md)。上游包仍固定为 0.1.1，overrides 选择 SDK 1.32.2 与 Zod 4.6.7；修改时同时更新 npm 锁文件并通过真实集成验证。
+
 [English](mcp.md) | 简体中文
 
 通用工程操作使用 [Coding-Solo/godot-mcp](https://github.com/Coding-Solo/godot-mcp)。精确发布版本声明在 [package.json](../mcp/package.json)，传递依赖及完整性摘要记录在 [package-lock.json](../mcp/package-lock.json)。上游服务作为依赖安装，实现代码不复制进引擎模块。
 
 ## 安装与配置
 
-安装包含 npm 的 Node.js 18 或更高版本，按[构建与使用](../README.zh.md)构建配套编辑器，再从仓库根目录执行：
+安装包含 npm 的 Node.js 20 或更高版本（锁定依赖树的要求），按[构建与使用](../README.zh.md)构建配套编辑器，再从仓库根目录执行：
 
 ```powershell
 npm ci --prefix agent/mcp --ignore-scripts

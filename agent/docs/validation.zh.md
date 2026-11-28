@@ -1,5 +1,7 @@
 # 验证
 
+`verify_release.py` 串行执行发布回归，先在非活动桌面验证原生窗口不显示。`release_smoke.py` 同时支持解压后的运行包，通过真实 MCP 客户端检查上游编辑、受控输入与步进、PNG 变化和恢复。打包要求当前输入的回归通过；干净目录、另一台机器及模型宿主验收分别记录，见[发布指南](release.zh.md)。
+
 [English](validation.md) | 简体中文
 
 检查命令在仓库根目录执行，构建和依赖安装见[使用说明](../README.zh.md)。当前源码基线见 [baseline.json](../baseline.json)。
@@ -16,7 +18,7 @@
 
 | 检查 | 入口 | 验证内容 |
 |---|---|---|
-| 能力预检 | `verify_engine_preflight.py` | 三个构建档位、类/物理差异、非法要求、缺失与未验证模板 |
+| 能力预检 | `verify_engine_preflight.py` | 原生服务与完整编辑器的类/物理差异、已构建时的可选精简档位、非法要求、缺失与未验证模板 |
 | 标准编辑器 | `verify_editor.py` | 导入与纹理产物、场景保存/重载、真实 2D/3D 重力和地面碰撞、Agent STDIO 启停 |
 | 临时工程生成 | `verify_runtime_projects.py` | 配置生成与可重复性、保留已有设置、预览工作区隔离及非法工作区拒绝 |
 | 原生服务 | `verify_native.py`、`verify_event_loop.py`、`verify_tasks.py` | 协议边界、生命周期、事件唤醒、正常帧路径、任务队列与取消 |

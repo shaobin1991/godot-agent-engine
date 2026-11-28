@@ -1,5 +1,7 @@
 # Godot Agent Engine
 
+Windows developer-preview packaging and acceptance: [release guide](agent/docs/release.md). The candidate includes editor and MCP runtime tools; publication and model-host acceptance are separate gates.
+
 English | [简体中文](README.zh.md)
 
 An experimental Godot fork for coding agents. Structured calls, controlled execution, and visual feedback let agents query the engine, change isolated experiment state, inspect results, and handle failures. The external agent host provides model planning and conversation; this project provides engine execution and feedback.

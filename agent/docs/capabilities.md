@@ -28,4 +28,4 @@ The tool starts temporary processes against a generated empty project under igno
 
 A present template does not prove a matching source build or successful export. This tool does not install templates or perform exports. It checks the binary's default configuration, not a project's custom settings or gameplay behavior. A headless preflight does not validate graphical rendering.
 
-Run `agent/tools/verify_engine_preflight.py` after building all three profiles to check the native service, lightweight preview editor and game-development editor, along with invalid requirements and missing/unverified template cases.
+Run `agent/tools/verify_engine_preflight.py` after building the native service and full editor. It checks class/physics differences, invalid requirements and missing/unverified templates. If the optional reduced preview editor exists, it is also checked; otherwise the report explicitly records `not_built`. The reduced profile is not required by the runtime release.

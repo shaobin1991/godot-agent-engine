@@ -1,5 +1,7 @@
 # 构建与使用
 
+预构建 Windows 运行包的安装见[开发者预览版指南](docs/release.zh.md)。下文为源码构建方式。
+
 [English](README.md) | 简体中文
 
 项目能力概览见[根 README](../README.zh.md)，当前上游版本和提交见 [baseline.json](baseline.json)。以下命令均在仓库根目录执行。

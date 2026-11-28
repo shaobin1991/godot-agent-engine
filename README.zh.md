@@ -1,5 +1,7 @@
 # Godot Agent Engine
 
+Windows 开发者预览包的准备与验收见[发布指南](agent/docs/release.zh.md)。候选包包含编辑器及 MCP 运行工具；公开发布与模型宿主验收是独立步骤。
+
 [English](README.md) | 简体中文
 
 面向编程 Agent 的实验性 Godot 定制引擎。通过结构化调用、受控执行和图像反馈，让 Agent 能查询引擎、修改实验状态、检查结果并处理失败。模型规划与对话由外部 Agent 宿主提供，本项目负责引擎侧的执行与反馈。

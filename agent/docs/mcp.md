@@ -1,12 +1,14 @@
 # MCP setup
 
+Prebuilt runtime installation is described in the [release guide](release.md). The pinned upstream package remains 0.1.1; package overrides select SDK 1.32.2 and Zod 4.6.7. Both the npm lockfile and real integration checks must be updated when changing these overrides.
+
 English | [简体中文](mcp.zh.md)
 
 Use [Coding-Solo/godot-mcp](https://github.com/Coding-Solo/godot-mcp) for general project operations. The exact published version is declared in [package.json](../mcp/package.json), with transitive dependencies and integrity hashes in [package-lock.json](../mcp/package-lock.json). The upstream server is installed as a dependency; its implementation is not copied into the engine module.
 
 ## Install and configure
 
-Install Node.js 18 or later with npm, build the matching editor using [Build and usage](../README.md), and run from the repository root:
+Install Node.js 20 or later with npm (required by the locked dependency tree), build the matching editor using [Build and usage](../README.md), and run from the repository root:
 
 ```powershell
 npm ci --prefix agent/mcp --ignore-scripts

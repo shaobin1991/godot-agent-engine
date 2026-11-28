@@ -1,5 +1,7 @@
 # Validation
 
+`verify_release.py` runs the release regression gates serially, first testing native no-show behavior on an inactive desktop. `release_smoke.py` also works in the extracted runtime package and checks upstream edits, controlled input/stepping, PNG changes and rollback through real MCP clients. Packaging requires passing gates for current inputs. Clean-directory, second-machine and model-host acceptance are separate; see [release guide](release.md).
+
 English | [简体中文](validation.zh.md)
 
 Run checks from the repository root. See [Build and usage](../README.md) for builds and dependencies, and [baseline.json](../baseline.json) for the source baseline.
@@ -16,7 +18,7 @@ Inspect invoked helpers and build scripts before running them. `verify_editor.py
 
 | Area | Entry points | Coverage |
 |---|---|---|
-| Capability preflight | `verify_engine_preflight.py` | Three build profiles, class/physics differences, invalid requirements and missing versus unverified templates |
+| Capability preflight | `verify_engine_preflight.py` | Native service and full editor class/physics differences, optional reduced profile when built, invalid requirements and missing versus unverified templates |
 | Standard editor | `verify_editor.py` | Import and texture output, scene save/reload, actual 2D/3D gravity and floor collisions, Agent STDIO startup/shutdown |
 | Generated projects | `verify_runtime_projects.py` | Configuration preparation, repeatability, preservation of existing settings, isolated preview workspace and invalid workspace rejection |
 | Native service | `verify_native.py`, `verify_event_loop.py`, `verify_tasks.py` | Protocol boundaries, lifecycle, event wakeups, ordinary frame execution, task queues, and cancellation |

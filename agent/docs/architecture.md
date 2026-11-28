@@ -1,5 +1,7 @@
 # Architecture
 
+Runtime distribution uses `package_release.py` after serial regression gates. It includes the two engine roles and offline tool dependencies, with an explicit file manifest and SHA-256 sidecar. `setup_release.py` verifies the extracted files before local installation and emits configuration without changing a host's global settings. Packaging does not replace engine builds or imply full-model-host acceptance; see [release guide](release.md).
+
 English | [简体中文](architecture.zh.md)
 
 ## Call paths

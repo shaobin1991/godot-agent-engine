@@ -1,5 +1,7 @@
 # Build and usage
 
+For the prebuilt Windows runtime package, see [developer-preview setup](docs/release.md). Source-build instructions follow below.
+
 English | [简体中文](README.zh.md)
 
 See the [root README](../README.md) for capabilities and [baseline.json](baseline.json) for the upstream version and commit. Run all commands below from the repository root.
