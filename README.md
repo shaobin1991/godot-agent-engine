@@ -19,6 +19,8 @@ These controls make execution and validation easier to observe and automate. End
 
 ## Implemented AI / agent capabilities
 
+The default configuration keeps upstream Godot MCP for general editing and exposes 15 complementary runtime tools. Nine legacy version/object/fixture/fixed-UI tools require explicit `--diagnostics`. Normal startup does not launch the detached diagnostic service. See [MCP profiles](agent/docs/mcp.md). The table includes retained implementation experiments; existence does not establish that an engine-source patch is necessary.
+
 | Capability | Current implementation |
 |---|---|
 | Engine service | A native C++ `AgentMainLoop` starts a persistent headless service from the CLI. It waits for events when idle and wakes on requests or task completion. Diagnostic tasks support a bounded queue, status queries, and cooperative cancellation. |
@@ -27,7 +29,7 @@ These controls make execution and validation easier to observe and automate. End
 | Controlled engine API | Metadata is exported from the actual ClassDB. An allowlist drives API descriptions and generated C++ wrappers, with type, default argument, and method signature checks. |
 | Owned object operations | Create detached `Node`/`Node2D` instances, inspect and edit allowlisted properties, manage parent/child relationships, and release subtrees. Process-local handles reject stale or foreign references; errors identify the failed operation. |
 | Real scene sessions | Open isolated trusted projects, create/edit/free real nodes and resources with scoped handles and rich property values, then export `.res`/`.tres`/`.tscn` for validated publication. Two sessions have independent process and user-data lifetimes. |
-| MCP integration | Coding-Solo/godot-mcp supplies general project tools. A thin Python MCP adapter exposes native engine queries, owned objects, experiment snapshots, compound operations, and isolated previews. |
+| MCP integration | Upstream handles general editing; the extension handles real-scene execution, resource validation, jobs and feedback. Version queries and fixture tools are diagnostic-only. |
 | Editing feedback and tracing | Upstream scene edits flow through freshness checks, candidate import and pixel-verified refresh. Failed refresh retains the prior copy. Bounded request traces correlate native tool phases without recording resource contents. |
 | Resource transactions | Stage up to eight `.tscn`/`.tres`/binary `.res` changes together, import and validate with the full editor, preserve existing UIDs, coordinate writers and recover interrupted publication. Optional PCK packaging includes declared/imported dependencies and independent reload verification. |
 | Controlled simulation and rollback | Pause/resume real scenes, advance exactly N native physics frames at a fixed delta, inject action and viewport-pointer input, and restore declared scene/resource/2D/3D rigid-body state. Failed compound edits use the same bounded snapshot mechanism. |

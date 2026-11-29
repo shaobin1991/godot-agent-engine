@@ -1,4 +1,4 @@
-# Godot Agent Engine 0.1.0-alpha.1
+# Godot Agent Engine 0.1.0-alpha.2
 
 [English](README.md) | 简体中文
 
@@ -17,7 +17,7 @@
 
 第一条检查包内文件摘要及环境；第二条创建 `.venv`，从包内离线依赖安装，生成 `agent/artifacts/release/mcp-servers.json`，并执行真实 MCP 检查。示例会修改和重载临时场景、注入输入并推进物理帧、获取像素变化的 PNG，再验证恢复。报告及图片在 `agent/artifacts/release/`。
 
-把生成文件里的两个服务条目复制到你的 MCP 客户端配置并重新加载。安装脚本不修改全局客户端配置。可先让客户端查询 `engine_version`；配置可信场景后用 `project_preview_refresh` 和 `project_preview` 获取画面。本地自检通过 SDK 客户端执行，不代表具体模型宿主已接收图像。
+把生成文件里的两个服务条目复制到MCP客户端配置并重新加载。脚本不修改全局配置。版本查询使用上游`get_godot_version`；默认扩展提供15个补充工具，可通过`engine_session_control`管理会话，配置可信场景后用`project_preview_refresh`和`project_preview`获取画面。9个旧诊断工具需要显式`--diagnostics`。本地自检通过SDK客户端执行，不代表具体模型宿主已接收图像。
 
 双击 `bin/godot.windows.editor.x86_64.agent_editor.exe` 使用普通图形编辑器。包内不含游戏导出模板；`.agent` 是原生适配器使用的独立服务程序。
 

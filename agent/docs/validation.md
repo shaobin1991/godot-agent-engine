@@ -1,5 +1,7 @@
 # Validation
 
+`verify_mcp.py` checks the 15-tool default profile with diagnostic-service startup forbidden, rejects all nine legacy tools there, then separately tests the opt-in 24-tool diagnostic profile. Fixed-UI, fixture benchmark and native-query tracing regressions explicitly select diagnostics. `release_smoke.py` edits and saves one scene through upstream MCP, opens that result through the default extension, and checks real-scene input, captures and setter-failure rollback without fixture tools.
+
 `verify_release.py` runs the release regression gates serially, first testing native no-show behavior on an inactive desktop. `release_smoke.py` also works in the extracted runtime package and checks upstream edits, controlled input/stepping, PNG changes and rollback through real MCP clients. Packaging requires passing gates for current inputs. Clean-directory, second-machine and model-host acceptance are separate; see [release guide](release.md).
 
 English | [简体中文](validation.zh.md)

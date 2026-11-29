@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
   "platform": "windows-x86_64",
   "python": "3.12",
   "node_min_major": 20,

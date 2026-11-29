@@ -13,6 +13,13 @@
 ```powershell
 py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r agent/requirements-agent-lock.txt
+npm ci --prefix agent/mcp --ignore-scripts
+.venv\Scripts\python.exe agent/tools/build_editor.py
+```
+
+默认MCP模式使用完整编辑器，不需要独立诊断服务。只有运行旧RPC/实验回归或`--diagnostics`时，才另行构建：
+
+```powershell
 .venv\Scripts\python.exe agent/tools/build_native.py --bootstrap-bindings
 .venv\Scripts\python.exe agent/tools/generate_bindings.py --from-runtime
 .venv\Scripts\python.exe agent/tools/build_native.py
@@ -21,6 +28,8 @@ py -3.12 -m venv .venv
 首次构建先导出目标引擎实际的 ClassDB 元数据，再生成白名单包装并重新编译。不要用其他引擎版本生成的签名冒充本版本接口。
 
 ## 验证与 MCP
+
+下面的原生回归命令需要可选服务构建。普通双服务流程可在构建编辑器、安装Node依赖后运行`agent/tools/release_smoke.py`。
 
 ```powershell
 .venv\Scripts\python.exe agent/tools/verify_native.py
@@ -84,7 +93,7 @@ bin\godot.windows.template_debug.x86_64.agent.console.exe --headless --path agen
 
 ## 受控对象
 
-原生 `object.*` API 可创建独立的 Node/Node2D 图结构，校验属性写入、管理父子关系并释放子树。参数、类型编码、错误与示例见[受控对象](docs/objects.zh.md)。MCP 客户端使用薄工具 `engine_objects`，执行和校验仍交给同一套原生 API。该接口不编辑活动工程。
+原生`object.*` API保留为独立对象诊断，不是默认工程编辑入口；其MCP包装`engine_objects`需要`mcp_server.py --diagnostics`。通用编辑使用上游MCP，真实场景状态使用`engine_session_call`。见[受控对象](docs/objects.zh.md)和[MCP模式](docs/mcp.zh.md)。
 
 ## 后台任务与离屏渲染
 

@@ -285,7 +285,7 @@ async def actual(projects, config):
                 if all(row["active_pids"] for row in rows):
                     overlap = [row["active_pids"][0] for row in rows]
                     started = time.perf_counter()
-                    assert (await tool(client, "engine_version"))["major"] == 4
+                    assert "sessions" in await tool(client, "engine_session_control", operation="list")
                     query_ms.append((time.perf_counter() - started) * 1000)
                 if all(row["state"] in TERMINAL for row in rows):
                     break

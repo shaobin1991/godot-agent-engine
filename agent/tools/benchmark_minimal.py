@@ -67,7 +67,7 @@ def native_benchmark():
 
 
 async def mcp_benchmark():
-    async with session() as (client, initialized):
+    async with session(diagnostics=True) as (client, initialized):
         await tool(client, "fixture_set", value=0)
         separate = []
         combined = []

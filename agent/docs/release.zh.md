@@ -2,7 +2,7 @@
 
 [English](release.md) | 简体中文
 
-首个发行目标为 `0.1.0-alpha.1`：Windows x64、可信本地工程、外部 STDIO MCP 宿主。运行包包含完整编辑器、原生服务、Python 工具、固定版本的上游 Node 工具、Python 离线依赖和许可声明，不含源码历史、编译器、游戏资产、导出模板或本地配置。
+当前源码面向`0.1.0-alpha.2`：Windows x64、可信本地工程和外部STDIO MCP宿主，默认15个补充工具，旧诊断功能显式开启。已有alpha.1包仍是旧模式；新ZIP需要当前输入对应的完整发布回归，源码修改不会更新旧包。运行包包含完整编辑器、可选诊断服务、Python工具、固定Node工具、Python离线依赖与声明，不含源码历史、编译器、游戏资产、导出模板或本地配置。
 
 ## 准备候选包
 
@@ -21,7 +21,7 @@
 
 ## 示例证明什么
 
-`release_smoke.py` 通过真实上游 MCP 服务在临时工程中创建、编辑、保存和重载场景。原生适配器另开可信场景，注入动作、推进精确帧数、返回像素变化的 PNG，再验证快照恢复画面；同时检查失败组合修改回滚和源文件未变。图片与结构化结果保存在忽略的产物目录。
+`release_smoke.py`通过上游MCP添加节点并保存修改后的场景，再用默认扩展打开同一个结果，检查新增节点属性、动作输入、精确步进、PNG像素变化和快照画面恢复。真实场景setter拒绝一次组合修改，验证声明状态回滚，不使用实验工具。上游编辑完成后的源文件及缓存必须保持不变；图像与结果存放在忽略产物中。
 
 上游工具仍固定为 `@coding-solo/godot-mcp` 0.1.1，SDK 和 Zod 通过 overrides 分别固定为 1.32.2、4.6.7。修改时重新生成锁文件并复验。对应通告为 [SDK DNS rebinding](https://github.com/advisories/GHSA-w48q-cv73-mx4w)、[SDK 重定向处理](https://github.com/advisories/GHSA-6prh-2h8m-c8cw)和 [Zod 资源消耗](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)。DNS 问题明确不影响 STDIO；发行包仍更新受影响依赖，而不是默默沿用旧锁。
 

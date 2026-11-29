@@ -1,4 +1,4 @@
-# Godot Agent Engine 0.1.0-alpha.1
+# Godot Agent Engine 0.1.0-alpha.2
 
 English | [简体中文](README.zh.md)
 
@@ -17,7 +17,7 @@ From the extracted directory:
 
 The first command checks package hashes and prerequisites. The second creates `.venv`, installs from the bundled wheelhouse without network access, generates `agent/artifacts/release/mcp-servers.json`, and runs real MCP integration checks. The example edits and reloads disposable scenes, advances a scene with input, captures changed PNG pixels, and checks rollback. Reports and images are in `agent/artifacts/release/`.
 
-Copy the two generated server entries into your MCP client configuration and reload that client. Setup never edits global client configuration. Ask the client to query `engine_version`; use `project_preview_refresh` and `project_preview` for a configured trusted scene. The local smoke check uses SDK clients; it does not prove that your particular model host receives image content.
+Copy the two generated server entries into your MCP client configuration and reload that client. Setup never edits global client configuration. Query upstream `get_godot_version`; the default extension has 15 complementary tools, with session management available through `engine_session_control`. Use `project_preview_refresh` and `project_preview` for a configured trusted scene. Nine legacy diagnostic tools require explicit `--diagnostics`. The local smoke check uses SDK clients; it does not prove that your particular model host receives image content.
 
 Double-click `bin/godot.windows.editor.x86_64.agent_editor.exe` for the regular graphical editor. Export templates are not included. The `.agent` service is a separate executable for the native adapter.
 

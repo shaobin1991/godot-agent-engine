@@ -1,5 +1,7 @@
 # Owned objects
 
+This is the legacy detached-object diagnostic. Its MCP wrapper requires explicit `mcp_server.py --diagnostics`; it is absent from the default tool list. Use upstream MCP for saved-scene editing and session tools for live isolated scenes.
+
 English | [简体中文](objects.zh.md)
 
 The `object.*` JSON-RPC methods manage a bounded set of native nodes owned by one service process. Nodes remain outside the active SceneTree. They do not run game scripts or modify an open project, the snapshot fixture, or a preview worker.

@@ -14,10 +14,20 @@ from verify_native import DEFAULT_BINARY, ROOT
 
 
 @asynccontextmanager
-async def session(config=None):
+async def session(config=None, *, diagnostics=False, forbid_native=False):
+    arguments = [str(ROOT / "tools/mcp_server.py"), *(["--diagnostics"] if diagnostics else [])]
+    if forbid_native:
+        assert not diagnostics
+        bootstrap = (
+            "import sys; sys.path.insert(0, " + repr(str(ROOT / "tools")) + "); "
+            "import mcp_server as server; "
+            "server.StdioClient = lambda *a, **k: (_ for _ in ()).throw(RuntimeError('Unexpected diagnostic service')); "
+            "server.mcp.run(transport='stdio')"
+        )
+        arguments = ["-c", bootstrap]
     parameters = StdioServerParameters(
         command=sys.executable,
-        args=[str(ROOT / "tools/mcp_server.py")],
+        args=arguments,
         cwd=str(ROOT),
         env={**os.environ, **({"GODOT_AGENT_CONFIG": str(config)} if config else {})},
     )
@@ -34,9 +44,28 @@ async def tool(client, name, **arguments):
     return json.loads(response.content[0].text)
 
 
+async def check_default():
+    expected = {
+        "engine_trace_events", "engine_publish_resource", "engine_resource_transaction", "engine_resource_recover",
+        "engine_resource_batch", "engine_job_submit", "engine_job_control", "engine_job_result",
+        "engine_session_open", "engine_session_call", "engine_session_control",
+        "project_preview", "project_preview_close", "project_preview_status", "project_preview_refresh",
+    }
+    async with session(forbid_native=True) as (client, _):
+        assert {t.name for t in (await client.list_tools()).tools} == expected
+        for name in ["engine_version", "engine_objects", "fixture_state", "fixture_set", "snapshot_create",
+                     "snapshot_restore", "snapshot_release", "apply_change", "ui_preview"]:
+            assert (await client.call_tool(name, {})).isError, name
+        assert (await tool(client, "engine_session_control", operation="list"))["sessions"] == []
+    (ROOT / "artifacts/mcp-default-verification.json").write_text(
+        json.dumps(dict(status="passed", tools=sorted(expected), diagnostics_rejected=True,
+                        separate_native_service_started=False), indent=2)+"\n", encoding="utf-8")
+
+
 async def main():
     (ROOT / "artifacts").mkdir(exist_ok=True)
-    async with session() as (client, initialized):
+    await check_default()
+    async with session(diagnostics=True) as (client, initialized):
         listed = await client.list_tools()
         names = {entry.name for entry in listed.tools}
         assert names == {

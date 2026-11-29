@@ -35,9 +35,17 @@ MCP 使用 STDIO，仅在终端启动不会发出工具调用。`verify_external
 | 服务条目 | 职责 |
 |---|---|
 | `godot` | 上游工程工具，包括 `get_project_info`、`create_scene`、`add_node` 和 `save_scene` |
-| `godot-agent-runtime` | 原生扩展工具，包括 `engine_objects`、实验快照、组合操作及隔离图像预览 |
+| `godot-agent-runtime` | 补充真实场景会话、受控执行/截图、资源验证发布、任务、预览及追踪；默认15个工具 |
 
-原生适配器使用 Python MCP SDK，负责自己启动的原生服务子进程。上游工程工具启动各自的编辑器/运行进程，不共享原生对象句柄、任务或实验快照。工程编辑与隔离预览使用不同的可丢弃工程副本；预览副本不会实时反映另一服务的修改。
+扩展使用Python MCP SDK，负责所属会话、任务和预览进程；普通启动不拉起独立诊断服务。上游工具启动各自的编辑器/运行进程；两个服务不共享活动对象句柄或场景模型。预览需要显式刷新，会话需要重新打开，才能消费之后保存的源码变更。
+
+## 默认与诊断工具
+
+默认15个工具包括：`engine_session_open/call/control`、`project_preview/close/status/refresh`、`engine_publish_resource`、`engine_resource_transaction/recover/batch`、`engine_job_submit/control/result`及`engine_trace_events`。通用创建和编辑继续使用开源MCP。
+
+旧实验夹具、独立对象、版本查询和固定UI回归工具，需要显式运行`agent/tools/mcp_server.py --diagnostics`。它额外启用9个工具：`engine_version`、`engine_objects`、`fixture_state`、`fixture_set`、`snapshot_create/restore/release`、`apply_change`和`ui_preview`；只有此模式启动独立原生服务。默认配置不启用它。真实场景的快照与恢复仍可通过默认的`engine_session_call`使用。
+
+真实工程流程为：上游保存修改，扩展在隔离会话里打开该场景，注入输入/推进帧，查询选定状态并获取PNG，必要时恢复声明状态。`release_smoke.py`在同一个场景上使用两个服务，并验证上游添加的节点进入会话；结果返回选定属性和图像，不传回整个场景树。工具集成与是否必须改内核是两个独立问题。
 
 上游服务会写入工具参数指定的工程路径，应作为可信本机编辑工具配置和使用。它不继承原生适配器的预览副本隔离或对象策略。
 

@@ -35,9 +35,17 @@ MCP uses STDIO; interactive startup alone does not issue tool calls. `verify_ext
 | Server entry | Responsibility |
 |---|---|
 | `godot` | Upstream project tools, including `get_project_info`, `create_scene`, `add_node`, and `save_scene` |
-| `godot-agent-runtime` | Native extension tools, including `engine_objects`, experiment snapshots, compound operations, and isolated image previews |
+| `godot-agent-runtime` | Complementary real-scene sessions, controlled execution/capture, resource validation/publication, jobs, previews and tracing; 15 tools by default |
 
-The native adapter uses the Python MCP SDK and owns its native service subprocess. Upstream project tools launch their own editor/runtime processes. They do not share native object handles, tasks, or experiment snapshots. Use separate disposable projects for project edits and isolated previews; a preview copy is not a live view of changes made by the other server.
+The extension uses the Python MCP SDK and owns its session/job/preview workers. Normal startup does not start the separate diagnostic service. Upstream project tools launch their own editor/runtime processes. The two servers do not share live object handles or a scene model. A preview is a snapshot until explicitly refreshed; a session must be reopened to consume later saved source changes.
+
+## Default and diagnostic tools
+
+The default profile exposes 15 tools: `engine_session_open/call/control`, `project_preview/close/status/refresh`, `engine_publish_resource`, `engine_resource_transaction/recover/batch`, `engine_job_submit/control/result`, and `engine_trace_events`. General creation and editing stay in upstream MCP.
+
+For the old fixture, detached-object, version and fixed-UI regression tools, explicitly launch `agent/tools/mcp_server.py --diagnostics`. This adds nine tools: `engine_version`, `engine_objects`, `fixture_state`, `fixture_set`, `snapshot_create/restore/release`, `apply_change`, and `ui_preview`. Only this profile starts the separate native service. The sample client configuration does not enable it. Session-level snapshots and rollback remain available through `engine_session_call` in the default profile.
+
+A real-project workflow is: upstream saves an edit, the extension opens that saved scene in an isolated session, runs input/steps, checks selected state and captures PNG, then restores declared state if needed. `release_smoke.py` exercises both servers on the same scene and verifies that an upstream-added node reaches the session. It returns selected properties and image data instead of the whole scene graph. Engine-internal necessity remains a separate question from this tool integration.
 
 The upstream server writes to the project path supplied in tool arguments. Configure and use it as a trusted local editing tool. It does not inherit the native adapter's preview-copy isolation or object policy.
 

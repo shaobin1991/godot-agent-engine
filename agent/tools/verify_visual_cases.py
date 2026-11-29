@@ -25,7 +25,7 @@ async def main():
         ("unicode-title", "引擎视觉预览", 50),
         ("restore", "Agent UI Preview", 25),
     ]
-    async with session() as (client, initialized):
+    async with session(diagnostics=True) as (client, initialized):
         for name, title, value in cases:
             start = time.perf_counter()
             response = await client.call_tool("ui_preview", dict(title=title, value=value))

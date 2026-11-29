@@ -58,7 +58,7 @@ async def main():
         raise AssertionError("Unowned worker directory accepted")
     assert not (ROOT.parent / "unowned-workers").exists()
     secret = "PRIVATE_RESOURCE_CONTENT_7c9e"
-    async with session() as (client, _):
+    async with session(diagnostics=True) as (client, _):
         trace = "project-workflow-42"
         created = await tool(client, "engine_objects", operation="create", params={"class": "Node2D"}, trace_id=trace)
         failed = await client.call_tool(
@@ -118,7 +118,7 @@ async def main():
         phases = {row["phase"] for row in final["events"] if row["trace_id"] == "real-validation"}
         assert {"copy", "validate", "publish", "committed", "completed"} <= phases
         first_cursor = final["next_cursor"]
-    async with session() as (restarted, _):
+    async with session(diagnostics=True) as (restarted, _):
         rejected = await restarted.call_tool("engine_trace_events", dict(cursor=first_cursor))
         assert rejected.isError
     report = dict(

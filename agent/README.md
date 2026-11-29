@@ -13,6 +13,13 @@ Building requires Windows x64, the Visual Studio 2022 C++ toolchain, and Windows
 ```powershell
 py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r agent/requirements-agent-lock.txt
+npm ci --prefix agent/mcp --ignore-scripts
+.venv\Scripts\python.exe agent/tools/build_editor.py
+```
+
+The default MCP profile uses the full editor and does not require the separate diagnostic service. To build that service for legacy RPC/fixture regressions or `--diagnostics`:
+
+```powershell
 .venv\Scripts\python.exe agent/tools/build_native.py --bootstrap-bindings
 .venv\Scripts\python.exe agent/tools/generate_bindings.py --from-runtime
 .venv\Scripts\python.exe agent/tools/build_native.py
@@ -21,6 +28,8 @@ py -3.12 -m venv .venv
 The first build exports ClassDB metadata from the target engine, generates allowlisted wrappers, and then rebuilds. Generate signatures from the engine version you are actually using.
 
 ## Verification and MCP
+
+The native regression commands below require the optional service build. For the normal two-server workflow, run `agent/tools/release_smoke.py` after building the editor and installing Node dependencies.
 
 ```powershell
 .venv\Scripts\python.exe agent/tools/verify_native.py
@@ -84,7 +93,7 @@ For validated single-file project resource edits, see [Resource publication](doc
 
 ## Owned objects
 
-The native `object.*` API creates detached Node/Node2D graphs, validates property writes, manages parent/child relationships, and releases subtrees. See [Owned objects](docs/objects.md) for parameters, codecs, errors, and examples. MCP clients use the thin `engine_objects` tool; it delegates execution and validation to the same native API. This does not edit a live project.
+The native `object.*` API remains a detached-object diagnostic, not a default project-editing tool. Its MCP wrapper `engine_objects` requires `mcp_server.py --diagnostics`; use upstream MCP for general edits and `engine_session_call` for real-scene state. See [Owned objects](docs/objects.md) and [MCP profiles](docs/mcp.md).
 
 ## Background tasks and off-screen rendering
 

@@ -1,5 +1,7 @@
 # 实现架构
 
+默认入口保留上游通用编辑，扩展管理真实会话、任务和预览worker，返回选定状态与PNG；仅显式`--diagnostics`启动独立对象/实验服务。通用编辑、补充执行与旧实验分开；这不意味着每个原生实现都必须修改引擎源码。
+
 运行包由 `package_release.py` 在串行回归通过后生成，包含两种引擎程序及离线工具依赖，并提供明确文件清单与 SHA-256 文件。`setup_release.py` 先核对解压文件，再安装本地环境、生成配置，不改宿主的全局设置。打包不能代替引擎构建，也不代表模型宿主验收通过；见[发布指南](release.zh.md)。
 
 [English](architecture.md) | 简体中文
@@ -9,7 +11,7 @@
 ```mermaid
 flowchart LR
     Client[AI Agent / MCP 客户端] -->|MCP STDIO| MCP[Python MCP 适配器]
-    MCP -->|JSON-RPC STDIO| Native[原生 AgentMainLoop]
+    MCP -.->|仅诊断模式| Native[原生 AgentMainLoop]
     RPC[RPC 客户端] -->|TCP / STDIO / WebSocket| Native
     MCP -->|预览请求与 PNG| Visual[OpenGL 工作进程]
     MCP -->|隔离副本与 CLI 导入| Editor[配套编辑器]
@@ -17,7 +19,7 @@ flowchart LR
     Upstream -->|通过 CLI 操作工程| Editor
 ```
 
-已固定版本的上游 MCP 服务通过独立编辑器进程提供通用工程编辑工具，由工具参数选择目标工程。原生适配器拥有另一服务进程和隔离预览副本，两套服务不共享对象句柄或活动工程模型，见 [MCP 接入](mcp.zh.md)。
+已固定版本的上游MCP通过独立编辑器进程提供通用编辑，由参数选择工程；扩展拥有隔离会话/预览，诊断模式另启原生服务。两套服务不共享活动对象句柄或工程模型，见[MCP接入](mcp.zh.md)。
 
 模型与工具选择由外部宿主负责。Python 适配器将工具调用转成引擎请求，管理子进程和预览副本，并将结构化状态或 PNG 返回给 MCP 客户端。
 

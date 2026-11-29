@@ -9,7 +9,7 @@ English | [简体中文](architecture.zh.md)
 ```mermaid
 flowchart LR
     Client[AI agent / MCP client] -->|MCP STDIO| MCP[Python MCP adapter]
-    MCP -->|JSON-RPC STDIO| Native[Native AgentMainLoop]
+    MCP -.->|diagnostics only| Native[Native AgentMainLoop]
     RPC[RPC client] -->|TCP / STDIO / WebSocket| Native
     MCP -->|Preview requests and PNG| Visual[OpenGL worker]
     MCP -->|Isolated copies and CLI import| Editor[Matching editor]
@@ -19,7 +19,7 @@ flowchart LR
 
 The pinned upstream MCP server supplies general project editing tools through separate editor processes. Its target project is selected by tool arguments. The native adapter owns a different service process and isolated preview copies; the two servers do not share object handles or a live project model. See [MCP setup](mcp.md).
 
-The external host handles model execution and tool selection. The Python adapter turns tool calls into engine requests, manages subprocesses and preview copies, and returns structured state or PNG data to the MCP client.
+The external host handles model execution and tool selection. The default adapter owns real-scene, job and preview workers and returns selected state or PNG data. Only explicit `--diagnostics` starts the separate detached-object/fixture service. This separates general editing, complementary execution and legacy experiments; it does not establish that each native component requires an engine-source modification.
 
 ## Native service and thread boundaries
 

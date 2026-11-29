@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import argparse
 import base64
 import functools
 import hashlib
@@ -10,6 +11,7 @@ import inspect
 import itertools
 import json
 import os
+import sys
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -38,6 +40,7 @@ from trace_journal import journal
 from visual_client import VisualClient
 
 backend: StdioClient | None = None
+DIAGNOSTICS = "--diagnostics" in sys.argv[1:]
 visual: VisualClient | None = None
 project: ProjectVisualClient | None = None
 scheduler: JobScheduler | None = None
@@ -74,7 +77,7 @@ def rpc(method: str, /, **params: Any) -> dict[str, Any]:
 @asynccontextmanager
 async def lifespan(server):
     global backend, visual, project, scheduler, sessions, batches
-    backend = StdioClient("mcp-engine")
+    backend = StdioClient("mcp-engine") if DIAGNOSTICS else None
     scheduler = JobScheduler()
     batches = ResourceBatches(scheduler)
     sessions = SceneSessions()
@@ -91,7 +94,7 @@ async def lifespan(server):
             finally:
                 scheduler = None
                 batches = None
-                if backend.process.poll() is None:
+                if backend is not None and backend.process.poll() is None:
                     rpc("server.shutdown")
                     backend.process.wait(timeout=5)
         finally:
@@ -105,15 +108,18 @@ async def lifespan(server):
                         visual.close()
                         visual = None
             finally:
-                backend.close()
+                if backend is not None:
+                    backend.close()
                 backend = None
 
 
 mcp = FastMCP("Godot Agent Engine", lifespan=lifespan)
 
 
-def traced_tool():
+def traced_tool(*, diagnostic=False):
     def register(function):
+        if diagnostic and not DIAGNOSTICS:
+            return function
         @functools.wraps(function)
         async def invoke(*args, **kwargs):
             trace_id = kwargs.pop("trace_id", None)
@@ -446,13 +452,13 @@ def engine_session_control(
     return cast(dict[str, Any], session.rpc.logs(cursor, limit))
 
 
-@traced_tool()
+@traced_tool(diagnostic=True)
 def engine_version() -> dict[str, Any]:
     """Read the actual Godot engine version through the generated binding."""
     return rpc("godot.engine_version")
 
 
-@traced_tool()
+@traced_tool(diagnostic=True)
 def engine_objects(
     operation: Literal["describe", "create", "inspect", "set", "attach", "release"],
     params: dict[str, Any] | None = None,
@@ -467,37 +473,37 @@ def engine_objects(
     return rpc("object." + operation, **(params if params is not None else {}))
 
 
-@traced_tool()
+@traced_tool(diagnostic=True)
 def fixture_state() -> dict[str, Any]:
     """Read the isolated two-node experiment fixture; not an active project."""
     return rpc("experiment.state")
 
 
-@traced_tool()
+@traced_tool(diagnostic=True)
 def fixture_set(value: StrictInt) -> dict[str, Any]:
     """Set fixture metadata, integer -1000000..1000000; no files or active scenes."""
     return rpc("experiment.set", value=value)
 
 
-@traced_tool()
+@traced_tool(diagnostic=True)
 def snapshot_create() -> dict[str, Any]:
     """Pack the isolated fixture; at most eight snapshots per adapter process."""
     return rpc("snapshot.create")
 
 
-@traced_tool()
+@traced_tool(diagnostic=True)
 def snapshot_restore(snapshot_id: str) -> dict[str, Any]:
     """Reconstruct the isolated fixture from one process-local snapshot."""
     return rpc("snapshot.restore", snapshot_id=snapshot_id)
 
 
-@traced_tool()
+@traced_tool(diagnostic=True)
 def snapshot_release(snapshot_id: str) -> dict[str, Any]:
     """Release a snapshot; its ID becomes invalid."""
     return rpc("snapshot.release", snapshot_id=snapshot_id)
 
 
-@traced_tool()
+@traced_tool(diagnostic=True)
 def apply_change(value: StrictInt, fail_after_change: StrictBool = False) -> dict[str, Any]:
     """Snapshot, change fixture, optionally simulate failure and roll back, then release.
 
@@ -519,7 +525,7 @@ def apply_change(value: StrictInt, fail_after_change: StrictBool = False) -> dic
         return dict(success=error is None, rolled_back=error is not None, before=before, state=final, error=error)
 
 
-@traced_tool()
+@traced_tool(diagnostic=True)
 def ui_preview(title: str = "Agent UI Preview", value: StrictInt = 25) -> list[TextContent | ImageContent]:
     """Modify and render a fixed 480x270 UI, returning metadata and PNG in this response.
 
@@ -620,4 +626,7 @@ def project_preview_close() -> dict[str, Any]:
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Complementary project runtime tools; general editing stays with upstream Godot MCP")
+    parser.add_argument("--diagnostics", action="store_true", help="Also expose legacy fixture, detached-object, version and fixed-UI tools")
+    parser.parse_args()
     mcp.run(transport="stdio")

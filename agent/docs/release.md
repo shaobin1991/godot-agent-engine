@@ -2,7 +2,7 @@
 
 English | [简体中文](release.zh.md)
 
-The first distribution target is `0.1.0-alpha.1`: Windows x64, trusted local projects and external STDIO MCP hosts. The runtime package includes the full editor, native service, Python tools, pinned upstream Node tools, Python wheels and notices. It excludes source history, compilers, game assets, export templates and local configuration.
+The current source targets `0.1.0-alpha.2`: Windows x64, trusted local projects and external STDIO MCP hosts. It defaults to 15 complementary tools; legacy diagnostics are opt-in. Previously built alpha.1 packages retain their original profile. A new ZIP requires fresh matching release gates; source changes do not update an existing package. The runtime package includes the full editor, optional diagnostic service, Python tools, pinned upstream Node tools, Python wheels and notices, excluding source history, compilers, game assets, export templates and local configuration.
 
 ## Prepare a candidate
 
@@ -21,7 +21,7 @@ Extract to a new fixed acceptance directory without copying the source `.venv` o
 
 ## What the example proves
 
-`release_smoke.py` uses the real upstream MCP server to create/edit/save/reload disposable scenes. The native adapter opens a separate trusted scene, queues an action, advances exact frames, returns changed PNG pixels, and restores the snapshot image. It also checks failed compound-edit rollback and source-file preservation. Images and structured results stay in ignored artifacts.
+`release_smoke.py` uses upstream MCP to add a node and save an edited scene, then opens that same result through the default extension. It checks the added node's property, action input, exact frames, changed PNG pixels and snapshot image restoration. A real scene setter refuses a compound edit and the declared state must roll back; fixture tools are not used. Source files and caches must remain unchanged after the upstream edit. Images and results stay in ignored artifacts.
 
 The upstream server remains `@coding-solo/godot-mcp` 0.1.1. The SDK and Zod overrides are pinned to 1.32.2 and 4.6.7, respectively; regenerate the npm lock and repeat integration checks when changing them. Their security advisories are [SDK DNS rebinding](https://github.com/advisories/GHSA-w48q-cv73-mx4w), [SDK redirect handling](https://github.com/advisories/GHSA-6prh-2h8m-c8cw), and [Zod resource consumption](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). The DNS issue specifically excludes STDIO, but this distribution also updates affected dependencies rather than silently retaining the old lock.
 

@@ -63,7 +63,7 @@ def pixels(png):
 
 async def main():
     results = []
-    async with session() as (client, initialized):
+    async with session(diagnostics=True) as (client, initialized):
         assert "ui_preview" in {t.name for t in (await client.list_tools()).tools}
         previous = None
         worker_id = None
