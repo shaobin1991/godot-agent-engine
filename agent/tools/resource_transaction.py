@@ -14,7 +14,7 @@ from typing import Any
 
 from project_files import collect, digest
 from resource_batch import project_lease, require_recovered
-from runtime_projects import ROOT
+from runtime_projects import ARTIFACTS, ROOT
 from trace_journal import journal
 
 MAX_BYTES = 2 * 1024 * 1024
@@ -55,7 +55,7 @@ def _publish(project, resource, content, expected_sha256, editor) -> dict[str, A
     target = project / resource[6:]
     if target.resolve() != target or not target.parent.is_dir():
         raise ValueError("Resource parent must exist without redirects or links")
-    output = ROOT / "artifacts/resource-transactions"
+    output = ARTIFACTS / "resource-transactions"
     output.mkdir(parents=True, exist_ok=True)
     if project.is_relative_to(output.resolve()) or output.resolve().is_relative_to(project):
         raise ValueError("Project must not overlap the transaction workspace")

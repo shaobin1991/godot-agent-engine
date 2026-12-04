@@ -14,15 +14,15 @@ import uuid
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
-from engine_workspace import EngineWorkspace, OwnedTemporaryDirectory
+from engine_workspace import EngineWorkspace, OwnedTemporaryDirectory, worker_root
 from import_settings import deferred_gui_import
 from owned_process import run
 from project_files import collect, digest
-from runtime_projects import ROOT
+from runtime_projects import ARTIFACTS, ROOT
 from transaction_candidate import SourceChanged, import_snapshot, synchronize
 from worker_control import checkpoint, commit_fence, current_job, phase
 
-STORE = ROOT / "artifacts/resource-sets"
+STORE = ARTIFACTS / "resource-sets"
 MAX_BYTES = 2 * 1024 * 1024
 
 
@@ -161,14 +161,20 @@ def recover(project):
             rollback(project, folder, state)
         for field, parent, prefix in [
             ("candidate_workspace", STORE.resolve(), "candidate-"),
-            ("engine_workspace", (ROOT / "artifacts/engine-workers").resolve(), "worker-"),
+            ("engine_workspace", worker_root(), "worker-"),
         ]:
             if field in state:
                 owned = Path(state[field])
                 if owned.resolve() != owned or owned.parent != parent or not owned.name.startswith(prefix):
                     raise RuntimeError("Invalid recovery workspace; retained for manual inspection")
                 if owned.exists():
-                    shutil.rmtree(owned)
+                    if field == "engine_workspace":
+                        token = state.get("engine_owner", "")
+                        if not isinstance(token, str) or not re.fullmatch("[0-9a-f]{32}", token):
+                            raise RuntimeError("Missing recovery worker ownership; retained for manual inspection")
+                        OwnedTemporaryDirectory._guarded_cleanup(str(owned), parent, token)
+                    else:
+                        shutil.rmtree(owned)
         return dict(status=state["status"], transaction_id=state["transaction_id"])
 
 
@@ -368,6 +374,7 @@ def prepare_transaction(project, changes, editor, package, expected_source, work
                     resources=rows,
                     candidate_workspace=str(workspace.resolve()),
                     engine_workspace=str(worker.root),
+                    engine_owner=worker.temporary.token,
                 )
                 write_journal(folder, state)
                 pending = []

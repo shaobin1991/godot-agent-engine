@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from runtime_projects import ROOT
+from runtime_projects import ARTIFACTS
 
 PROJECT = """config_version=5
 [application]
@@ -202,7 +202,7 @@ metadata/shared = SubResource("Gradient_shared")
 
 def prepare(directory, rate=60):
     directory = Path(directory).resolve()
-    if not directory.is_relative_to((ROOT / "artifacts").resolve()) or (directory / "project.godot").exists():
+    if not directory.is_relative_to((ARTIFACTS).resolve()) or (directory / "project.godot").exists():
         raise ValueError("Scene verification requires a new owned artifact project")
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "project.godot").write_text(PROJECT.replace("{rate}", str(rate)), encoding="utf-8")

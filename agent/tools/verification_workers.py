@@ -6,14 +6,14 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
-from engine_workspace import EngineWorkspace
+from engine_workspace import EngineWorkspace, worker_root
 from runtime_projects import ROOT
 
 active_parent = None
 
 
 def worker_parent():
-    return active_parent if active_parent is not None else ROOT / "artifacts/engine-workers"
+    return active_parent if active_parent is not None else worker_root()
 
 
 @contextmanager
@@ -21,7 +21,7 @@ def isolated_workers():
     global active_parent
     if active_parent is not None:
         raise RuntimeError("Verification worker scopes cannot be nested")
-    folder = ROOT / "artifacts/engine-workers" / ("check-" + uuid.uuid4().hex)
+    folder = worker_root() / ("check-" + uuid.uuid4().hex)
     folder.mkdir(parents=True)
     original = EngineWorkspace.__init__
 

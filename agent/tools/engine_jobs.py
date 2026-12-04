@@ -14,11 +14,11 @@ from owned_process import run
 from paths import validate_preview, validate_scene
 from project_files import collect, copy_file, digest
 from resource_batch import project_lease, require_recovered, run_engine
-from runtime_projects import ROOT
+from runtime_projects import ARTIFACTS, ROOT
 from worker_control import checkpoint, current_job, phase
 
 EDITOR = ROOT.parent / "bin/godot.windows.editor.x86_64.agent_editor.exe"
-OUTPUT = ROOT / "artifacts/engine-jobs"
+OUTPUT = ARTIFACTS / "engine-jobs"
 
 
 def context_queries(scene, context):

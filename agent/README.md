@@ -145,3 +145,17 @@ Saved-source context jobs can read multiple scenes with one shared import and so
 Offscreen scene sessions and preview jobs accept explicitly sized viewports up to 4096 per axis within an 8,388,608-pixel budget, including 3840x1280 panoramas. Defaults stay small; see [sessions](docs/sessions.md) for image-size and resource limits.
 
 Controlled pointer replay includes bounded four-direction wheel gestures and scroll factors, delivered on the next controlled frame without leaving wheel buttons held; see [scene sessions](docs/sessions.md).
+
+### Private worker directory
+
+Set `GODOT_AGENT_WORKER_ROOT` before starting the client to an absolute, canonical path to a dedicated empty directory (or one initialized by this service). Workers place their private editor copy, self-contained editor settings, user data, caches and temporary files there. The default remains `agent/artifacts/engine-workers`. Nonempty unmarked directories and redirected paths are rejected. The root ownership marker remains after workers close; cleanup removes only the individual worker carrying its matching ownership token, never the configured root or neighboring directories. This protects against accidental cleanup, not hostile processes with the same filesystem permissions.
+
+This setting does not relocate job results, resource transaction stores, generated runtime projects or preview outputs. It alone does not make the entire engine installation read-only. Keep using their documented output configuration and writable artifact directory.
+
+### External runtime artifacts
+
+Set `GODOT_AGENT_ARTIFACT_ROOT` before launching the adapter to a dedicated, empty absolute directory outside the engine installation. Generated service/preview configurations, worker copies, session/job outputs, preview snapshots/logs and resource transaction journals use this directory. It must be canonical, without redirected ancestors; nonempty unmarked directories and installation overlap are rejected. The default remains `agent/artifacts`. `GODOT_AGENT_WORKER_ROOT`, if set, separately overrides the worker-copy subdirectory.
+
+For a frozen installation, also set `PYTHONDONTWRITEBYTECODE=1` to avoid Python bytecode writes. Source projects remain writable when publishing intentional edits. This is runtime storage configuration; compiler outputs, build manifests, packaging and the complete development test suite keep their installation/build paths. It does not sandbox trusted project scripts.
+
+Changing roots does not move old snapshots or journals. Keep the same artifact and worker roots while transactions need recovery. Recovery refuses to delete a worker with missing or mismatched ownership; older journals without a worker token retain that workspace for manual inspection after resource rollback. Never delete recovery evidence to switch configurations.

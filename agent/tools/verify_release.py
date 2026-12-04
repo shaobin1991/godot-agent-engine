@@ -14,6 +14,7 @@ OUTPUT = ROOT / "agent/artifacts/release-checks"
 CHECKS = [
     "verification_workers",
     "verify_owned_directories",
+    "verify_artifact_root",
     "verify_large_capture",
     "verify_transaction_candidate",
     "verify_development_workflow",

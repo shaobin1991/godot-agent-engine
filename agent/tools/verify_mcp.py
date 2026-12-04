@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 import verification_workers
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from runtime_projects import ARTIFACTS
 from verify_native import DEFAULT_BINARY, ROOT
 
 
@@ -19,16 +20,15 @@ async def session(config=None, *, diagnostics=False, forbid_native=False):
     arguments = [str(ROOT / "tools/mcp_server.py"), *(["--diagnostics"] if diagnostics else [])]
     if forbid_native or verification_workers.active_parent is not None:
         assert not (forbid_native and diagnostics)
-        bootstrap = (
-            "import sys; sys.path.insert(0, " + repr(str(ROOT / "tools")) + "); "
-        )
+        bootstrap = "import sys; sys.path.insert(0, " + repr(str(ROOT / "tools")) + "); "
         if diagnostics:
             bootstrap += "sys.argv.append('--diagnostics'); "
         if verification_workers.active_parent is not None:
             bootstrap += (
                 "from engine_workspace import EngineWorkspace; original_init = EngineWorkspace.__init__; "
                 "EngineWorkspace.__init__ = lambda self, editor, parent=None: original_init(self, editor, "
-                + repr(str(verification_workers.active_parent)) + " if parent is None else parent); "
+                + repr(str(verification_workers.active_parent))
+                + " if parent is None else parent); "
             )
         bootstrap += "import mcp_server as server; "
         if forbid_native:
@@ -41,7 +41,7 @@ async def session(config=None, *, diagnostics=False, forbid_native=False):
         cwd=str(ROOT),
         env={**os.environ, **({"GODOT_AGENT_CONFIG": str(config)} if config else {})},
     )
-    with (ROOT / "artifacts/mcp-adapter.stderr.log").open("w", encoding="utf-8") as log:
+    with (ARTIFACTS / "mcp-adapter.stderr.log").open("w", encoding="utf-8") as log:
         async with stdio_client(parameters, errlog=log) as (reader, writer):
             async with ClientSession(reader, writer) as client:
                 initialized = await client.initialize()
@@ -56,24 +56,54 @@ async def tool(client, name, **arguments):
 
 async def check_default():
     expected = {
-        "engine_trace_events", "engine_publish_resource", "engine_resource_transaction", "engine_resource_recover",
-        "engine_resource_batch", "engine_job_submit", "engine_job_control", "engine_job_result",
-        "engine_session_open", "engine_session_call", "engine_session_control",
-        "project_preview", "project_preview_close", "project_preview_status", "project_preview_refresh",
+        "engine_trace_events",
+        "engine_publish_resource",
+        "engine_resource_transaction",
+        "engine_resource_recover",
+        "engine_resource_batch",
+        "engine_job_submit",
+        "engine_job_control",
+        "engine_job_result",
+        "engine_session_open",
+        "engine_session_call",
+        "engine_session_control",
+        "project_preview",
+        "project_preview_close",
+        "project_preview_status",
+        "project_preview_refresh",
     }
     async with session(forbid_native=True) as (client, _):
         assert {t.name for t in (await client.list_tools()).tools} == expected
-        for name in ["engine_version", "engine_objects", "fixture_state", "fixture_set", "snapshot_create",
-                     "snapshot_restore", "snapshot_release", "apply_change", "ui_preview"]:
+        for name in [
+            "engine_version",
+            "engine_objects",
+            "fixture_state",
+            "fixture_set",
+            "snapshot_create",
+            "snapshot_restore",
+            "snapshot_release",
+            "apply_change",
+            "ui_preview",
+        ]:
             assert (await client.call_tool(name, {})).isError, name
         assert (await tool(client, "engine_session_control", operation="list"))["sessions"] == []
-    (ROOT / "artifacts/mcp-default-verification.json").write_text(
-        json.dumps(dict(status="passed", tools=sorted(expected), diagnostics_rejected=True,
-                        separate_native_service_started=False), indent=2)+"\n", encoding="utf-8")
+    (ARTIFACTS / "mcp-default-verification.json").write_text(
+        json.dumps(
+            dict(
+                status="passed",
+                tools=sorted(expected),
+                diagnostics_rejected=True,
+                separate_native_service_started=False,
+            ),
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
 
 
 async def main():
-    (ROOT / "artifacts").mkdir(exist_ok=True)
+    (ARTIFACTS).mkdir(exist_ok=True)
     await check_default()
     async with session(diagnostics=True) as (client, initialized):
         listed = await client.list_tools()
@@ -172,7 +202,7 @@ async def main():
             ],
             limitation="Real protocol client; no model planner or remote/mobile client acceptance. Single owned native child.",
         )
-    (ROOT / "artifacts/mcp-verification.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (ARTIFACTS / "mcp-verification.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
 
 

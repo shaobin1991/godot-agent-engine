@@ -3,8 +3,10 @@
 import json
 from pathlib import Path
 
+from runtime_projects import ARTIFACTS
+
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURE = ROOT / "artifacts/verification/preview"
+FIXTURE = ARTIFACTS / "verification/preview"
 
 
 def prepare():

@@ -12,6 +12,7 @@ from contextlib import ExitStack
 from engine_workspace import EngineWorkspace
 from owned_process import OwnedProcess
 from paths import ENGINE_ROOT, VISUAL_PROJECT, ensure_visual_cache
+from runtime_projects import ARTIFACTS
 from verify_native import ROOT
 
 VISUAL_BINARY = ENGINE_ROOT / "bin/godot.windows.editor.x86_64.agent_editor.exe"
@@ -36,7 +37,7 @@ class VisualClient:
         self.workspace = self.stack.enter_context(EngineWorkspace(VISUAL_BINARY))
         require_offscreen(self.workspace.binary, project=self.workspace.probe_project, env=self.workspace.env)
         ensure_visual_cache()
-        self.log = self.stack.enter_context((ROOT / "artifacts/visual-worker.stderr.log").open("wb"))
+        self.log = self.stack.enter_context((ARTIFACTS / "visual-worker.stderr.log").open("wb"))
         self.owner = OwnedProcess(
             [
                 str(self.workspace.binary),

@@ -14,12 +14,12 @@ from project_capabilities import require, require_offscreen
 from project_files import collect, copy_file, digest
 from resource_batch import project_lease, require_recovered, run_engine
 from rpc_process import RPCProcess
-from runtime_projects import ROOT
+from runtime_projects import ARTIFACTS, ROOT
 from trace_journal import journal
 from worker_control import JobCancelled, current_job, phase
 
 EDITOR = ROOT.parent / "bin/godot.windows.editor.x86_64.agent_editor.exe"
-OUTPUT = ROOT / "artifacts/scene-sessions"
+OUTPUT = ARTIFACTS / "scene-sessions"
 
 
 class SessionControl:

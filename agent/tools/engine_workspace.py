@@ -3,24 +3,73 @@
 import os
 import tempfile
 import time
+import uuid
+import weakref
 from pathlib import Path
 
 from editor_docs import native_docs
 from project_files import copy_file, digest
-from runtime_projects import ROOT
+from runtime_projects import ARTIFACTS
+
+
+def worker_root():
+    configured = os.environ.get("GODOT_AGENT_WORKER_ROOT")
+    if configured is None:
+        return (ARTIFACTS / "engine-workers").resolve()
+    base = Path(configured)
+    if not configured.strip() or not base.is_absolute() or base.resolve() != base:
+        raise ValueError("GODOT_AGENT_WORKER_ROOT must be an absolute path without redirects")
+    base.mkdir(parents=True, exist_ok=True)
+    marker = base / ".godot-agent-workers-v1"
+    if not marker.exists():
+        if any(base.iterdir()) and not marker.exists():
+            raise ValueError("External worker root must be empty or already owned")
+        marker.mkdir(exist_ok=True)
+    if marker.resolve() != marker or not marker.is_dir():
+        raise ValueError("External worker root ownership is invalid")
+    return base
 
 
 class OwnedTemporaryDirectory(tempfile.TemporaryDirectory[str]):
-    def __init__(self, *, prefix, dir):
+    def __init__(self, *, prefix, dir, worker=False):
         base = Path(dir).resolve()
-        if not base.is_relative_to((ROOT / "artifacts").resolve()):
+        self.boundary = worker_root() if worker and "GODOT_AGENT_WORKER_ROOT" in os.environ else ARTIFACTS.resolve()
+        if Path(dir).absolute() != base or not base.is_relative_to(self.boundary):
             raise ValueError("Owned temporary directories must stay inside artifacts")
         super().__init__(prefix=prefix, dir=base)
+        self.token = uuid.uuid4().hex if worker else None
+        if self.token is not None:
+            (Path(self.name) / ".owner").write_text(self.token, encoding="ascii")
+            self._finalizer.detach()
+            self._finalizer = weakref.finalize(self, self._guarded_cleanup, self.name, self.boundary, self.token)
+
+    @staticmethod
+    def _guarded_cleanup(name, boundary, token):
+        target = Path(name)
+        if not target.exists():
+            return
+        marker = target / ".owner"
+        if (
+            target.resolve() != target
+            or not target.is_relative_to(boundary)
+            or target == boundary
+            or marker.resolve() != marker
+            or marker.read_text(encoding="ascii") != token
+        ):
+            raise RuntimeError("Owned temporary directory was redirected or lost ownership")
+        OwnedTemporaryDirectory._rmtree(name, ignore_errors=False)
 
     def cleanup(self):
         target = Path(self.name)
-        if target.resolve() != target or not target.is_relative_to((ROOT / "artifacts").resolve()):
+        if target.resolve() != target or not target.is_relative_to(self.boundary):
             raise RuntimeError("Owned temporary directory was redirected")
+        marker = target / ".owner"
+        if (
+            self.token is not None
+            and target.exists()
+            and (marker.resolve() != marker or marker.read_text(encoding="ascii") != self.token)
+        ):
+            raise RuntimeError("Owned temporary directory lost ownership")
         # Windows may briefly retain image/directory mappings after all owned processes have exited.
         for attempt in range(20):
             try:
@@ -40,11 +89,13 @@ class EngineWorkspace:
         if not self.source.is_file() or self.source.name.endswith(".console.exe"):
             raise ValueError("Select the native editor executable, not its console launcher")
         self.source_sha256 = digest(self.source)
-        base = ROOT / "artifacts/engine-workers" if parent is None else Path(parent)
-        if not base.resolve().is_relative_to((ROOT / "artifacts").resolve()):
+        boundary = worker_root()
+        base = boundary if parent is None else Path(parent)
+        allowed = boundary if "GODOT_AGENT_WORKER_ROOT" in os.environ else ARTIFACTS.resolve()
+        if base.absolute() != base.resolve() or not base.resolve().is_relative_to(allowed):
             raise ValueError("Engine workspaces must stay inside the owned artifact directory")
         base.mkdir(parents=True, exist_ok=True)
-        self.temporary = OwnedTemporaryDirectory(prefix="worker-", dir=base)
+        self.temporary = OwnedTemporaryDirectory(prefix="worker-", dir=base, worker=True)
         self.root = Path(self.temporary.name).resolve()
         self.binary = self.root / "bin" / self.source.name
         try:

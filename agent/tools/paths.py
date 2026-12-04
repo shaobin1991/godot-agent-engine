@@ -5,7 +5,13 @@ import os
 import re
 from pathlib import Path
 
-from runtime_projects import NATIVE_PROJECT, VISUAL_PROJECT, ensure_native_cache, ensure_visual_cache  # noqa: F401
+from runtime_projects import (  # noqa: F401
+    ARTIFACTS,
+    NATIVE_PROJECT,
+    VISUAL_PROJECT,
+    ensure_native_cache,
+    ensure_visual_cache,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE_ROOT = ROOT.parent
@@ -28,8 +34,8 @@ PREVIEW_SCENE = settings.get("preview_scene", "res://preview.tscn")
 workspace = settings.get("preview_workspace", "project-preview")
 if not isinstance(workspace, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", workspace):
     raise ValueError("preview_workspace must be a lowercase artifact directory name of at most 64 characters")
-PREVIEW_WORKSPACE = ROOT / "artifacts" / workspace
-if PREVIEW_WORKSPACE.resolve() != ROOT.resolve() / "artifacts" / workspace:
+PREVIEW_WORKSPACE = ARTIFACTS / workspace
+if PREVIEW_WORKSPACE.resolve() != ARTIFACTS.resolve() / workspace:
     raise ValueError("preview_workspace must stay inside the artifact directory")
 
 

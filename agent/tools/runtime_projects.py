@@ -1,10 +1,34 @@
 """Prepare ignored project configurations for the service and image workers."""
 
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-NATIVE_PROJECT = ROOT / "artifacts/runtime/native"
-VISUAL_PROJECT = ROOT / "artifacts/runtime/visual"
+
+
+def artifact_root():
+    configured = os.environ.get("GODOT_AGENT_ARTIFACT_ROOT")
+    if configured is None:
+        return ROOT / "artifacts"
+    base = Path(configured)
+    if not configured.strip() or not base.is_absolute() or base.resolve() != base:
+        raise ValueError("GODOT_AGENT_ARTIFACT_ROOT must be an absolute path without redirects")
+    if base.is_relative_to(ROOT.parent) or ROOT.parent.is_relative_to(base):
+        raise ValueError("External artifact root must not overlap the engine installation")
+    base.mkdir(parents=True, exist_ok=True)
+    marker = base / ".godot-agent-artifacts-v1"
+    if not marker.exists():
+        if any(base.iterdir()) and not marker.exists():
+            raise ValueError("External artifact root must be empty or already owned")
+        marker.mkdir(exist_ok=True)
+    if marker.resolve() != marker or not marker.is_dir():
+        raise ValueError("External artifact root ownership is invalid")
+    return base
+
+
+ARTIFACTS = artifact_root()
+NATIVE_PROJECT = ARTIFACTS / "runtime/native"
+VISUAL_PROJECT = ARTIFACTS / "runtime/visual"
 
 
 def _prepare(project, configuration):

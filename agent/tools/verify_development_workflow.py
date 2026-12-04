@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 from project_files import collect, digest
-from runtime_projects import ROOT
+from runtime_projects import ARTIFACTS
 from verification_workers import isolated_workers
 from verify_mcp import session, tool
 from verify_visual import pixels
@@ -250,7 +250,7 @@ async def verify(project):
 
 
 def main():
-    with isolated_workers(), tempfile.TemporaryDirectory(prefix="development-check-", dir=ROOT / "artifacts") as tmp:
+    with isolated_workers(), tempfile.TemporaryDirectory(prefix="development-check-", dir=ARTIFACTS) as tmp:
         project = Path(tmp)
         (project / "project.godot").write_text(
             'config_version=5\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n', encoding="utf-8"
@@ -263,7 +263,7 @@ def main():
         )
         (project / "main.tscn").write_text(SCENE, encoding="utf-8")
         report = asyncio.run(verify(project))
-    (ROOT / "artifacts/development-workflow-verification.json").write_text(
+    (ARTIFACTS / "development-workflow-verification.json").write_text(
         json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )
     print(json.dumps(report, indent=2))

@@ -6,15 +6,16 @@ import subprocess
 import threading
 
 from paths import NATIVE_PROJECT, ensure_native_cache
-from verify_native import DEFAULT_BINARY, ROOT
+from runtime_projects import ARTIFACTS
+from verify_native import DEFAULT_BINARY
 
 
 class StdioClient:
     def __init__(self, label="stdio"):
         ensure_native_cache()
         actual = DEFAULT_BINARY.with_name(DEFAULT_BINARY.name.replace(".console.exe", ".exe"))
-        (ROOT / "artifacts").mkdir(exist_ok=True)
-        self.log = (ROOT / f"artifacts/{label}.stderr.log").open("wb")
+        (ARTIFACTS).mkdir(exist_ok=True)
+        self.log = (ARTIFACTS / f"{label}.stderr.log").open("wb")
         self.process = subprocess.Popen(
             [
                 str(actual),

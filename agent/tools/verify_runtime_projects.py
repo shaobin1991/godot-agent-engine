@@ -7,7 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from runtime_projects import ROOT, _prepare, ensure_native_cache, ensure_visual_cache
+from runtime_projects import ARTIFACTS, ROOT, _prepare, ensure_native_cache, ensure_visual_cache
 from verification_project import prepare
 
 if __name__ == "__main__":
@@ -17,7 +17,7 @@ if __name__ == "__main__":
         assert build() == project
         assert (project / "project.godot").read_bytes() == before
         assert (project / ".godot/global_script_class_cache.cfg").is_file()
-    with tempfile.TemporaryDirectory(dir=ROOT / "artifacts") as directory:
+    with tempfile.TemporaryDirectory(dir=ARTIFACTS) as directory:
         project = Path(directory)
         (project / "project.godot").write_text("existing configuration", encoding="utf-8")
         _prepare(project, "replacement")

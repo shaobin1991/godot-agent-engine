@@ -9,6 +9,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from runtime_projects import ARTIFACTS
+
 ROOT = Path(__file__).resolve().parents[1]
 BACKENDS = {"2d": ["GodotPhysicsServer2D"], "3d": ["GodotPhysicsServer3D", "JoltPhysicsServer3D"]}
 PROBE = """extends SceneTree
@@ -73,7 +75,7 @@ def inspect(binary, needed, templates_dir=None):
     if binary.name.endswith(".console.exe"):
         binary = binary.with_name(binary.name.replace(".console.exe", ".exe")).resolve(strict=True)
     digest = hashlib.sha256(binary.read_bytes()).hexdigest()
-    artifact = ROOT / "artifacts/preflight"
+    artifact = ARTIFACTS / "preflight"
     artifact.mkdir(parents=True, exist_ok=True)
     classes = sorted(
         set(needed.get("classes", []))

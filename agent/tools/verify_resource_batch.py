@@ -14,7 +14,7 @@ from unittest.mock import patch
 import resource_batch as batch
 from engine_workspace import EngineWorkspace
 from project_files import collect, digest
-from runtime_projects import ROOT
+from runtime_projects import ARTIFACTS, ROOT
 from verify_mcp import session, tool
 from verify_resource_transaction import RESOURCE
 
@@ -71,7 +71,7 @@ async def mcp_check(project):
 
 
 def main():
-    output = ROOT / "artifacts/resource-batch-check"
+    output = ARTIFACTS / "resource-batch-check"
     output.mkdir(exist_ok=True)
     started = time.perf_counter()
     with tempfile.TemporaryDirectory(dir=output) as directory:
@@ -202,6 +202,16 @@ b.transact(Path(sys.argv[1]),json.loads(sys.argv[2]),Path(sys.argv[3]))
         (project / "a.tres").write_text("external writer\n", encoding="utf-8")
         rejected(project, lambda: batch.recover(project))
         (project / "a.tres").write_bytes(before)
+        invalid_owner = {**journal, "engine_owner": "0" * 32}
+        batch.write_journal(folder, invalid_owner)
+        try:
+            batch.recover(project)
+        except RuntimeError:
+            assert owned_worker.exists()
+            assert (project / "a.tres").read_bytes() == original_a
+        else:
+            raise AssertionError("Recovery deleted a worker with mismatched ownership")
+        batch.write_journal(folder, journal)
         assert batch.recover(project)["status"] == "rolled_back"
         assert (project / "a.tres").read_bytes() == original_a and not (project / "b.tres").exists()
         assert not list(project.glob(".agent-resource-*"))

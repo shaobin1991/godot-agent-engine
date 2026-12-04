@@ -16,6 +16,7 @@ from paths import PREVIEW_SCENE, PROJECT_SOURCE, validate_preview
 from prepare_project_preview import STAGE, acquire_project
 from preview_snapshot import changes, materialize, status
 from project_capabilities import require_offscreen
+from runtime_projects import ARTIFACTS
 from trace_journal import journal
 from verify_native import ROOT
 from visual_client import VISUAL_BINARY
@@ -52,7 +53,7 @@ class ProjectVisualClient:
             env=self.workspace.env,
         )
         self.runtime = materialize(STAGE, self.manifest)
-        self.log_path = ROOT / "artifacts/project-worker.stderr.log"
+        self.log_path = ARTIFACTS / "project-worker.stderr.log"
         self.log = self.stack.enter_context(self.log_path.open("wb"))
         self.owner = OwnedProcess(
             [

@@ -13,6 +13,7 @@ from paths import ENGINE_ROOT, PREVIEW_SCENE, PREVIEW_WORKSPACE, PROJECT_SOURCE
 from preview_snapshot import collect
 from project_files import copy_file
 from resource_batch import project_lease, require_recovered, run_engine
+from runtime_projects import ARTIFACTS
 from trace_journal import journal
 from verify_native import ROOT
 
@@ -22,7 +23,7 @@ EDITOR = ENGINE_ROOT / "bin/godot.windows.editor.x86_64.agent_editor.exe"
 
 
 def owned(path):
-    if path.resolve() != ROOT.resolve() / path.relative_to(ROOT):
+    if not path.is_relative_to(ARTIFACTS) or path.resolve() != ARTIFACTS.resolve() / path.relative_to(ARTIFACTS):
         raise RuntimeError("Preview workspace path escapes its fixed location")
 
 
@@ -70,7 +71,7 @@ def _smoke(candidate):
             timeout=45,
             env=worker.env,
         )
-    (ROOT / "artifacts/project-candidate-smoke.log").write_bytes(result.stdout)
+    (ARTIFACTS / "project-candidate-smoke.log").write_bytes(result.stdout)
     frames = [line for line in result.stdout.splitlines() if line.startswith(b"AGENT_PREVIEW:")]
     if result.returncode or b"ERROR:" in result.stdout or len(frames) != 1:
         raise RuntimeError("Candidate scene smoke failed; old published snapshot retained")
@@ -141,7 +142,7 @@ def _prepare(import_with_editor):
                 shutil.rmtree(imported)
             try:
                 with EngineWorkspace(EDITOR) as worker:
-                    run_engine(worker, candidate, "", {}, ROOT / "artifacts/project-import.log", True)
+                    run_engine(worker, candidate, "", {}, ARTIFACTS / "project-import.log", True)
             except RuntimeError as error:
                 raise RuntimeError(
                     "Candidate import failed; old snapshot retained; inspect artifacts/project-import.log"
