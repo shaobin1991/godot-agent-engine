@@ -17,6 +17,7 @@ from rpc_process import RPCProcess
 from runtime_projects import ROOT
 from scene_fixture import prepare
 from scene_sessions import EDITOR, SceneSessions
+from verification_workers import isolated_workers, worker_parent
 from verify_mcp import session as mcp_session
 from verify_mcp import tool
 from verify_offscreen import WindowObserver
@@ -302,7 +303,7 @@ def verify(editor):
 
 
 async def verify_mcp():
-    workers = ROOT / "artifacts/engine-workers"
+    workers = worker_parent()
     previous = {path.name for path in workers.iterdir()}
     with tempfile.TemporaryDirectory(prefix="scene-mcp-", dir=ROOT / "artifacts") as folder:
         project = prepare(Path(folder) / "project")
@@ -339,8 +340,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--editor", type=Path, default=EDITOR)
     args = parser.parse_args()
-    result = verify(args.editor)
-    asyncio.run(verify_mcp())
+    with isolated_workers():
+        result = verify(args.editor)
+        asyncio.run(verify_mcp())
     output = ROOT / "artifacts/scene-session-verification.json"
     output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2))

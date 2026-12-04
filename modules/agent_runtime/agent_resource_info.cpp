@@ -30,9 +30,13 @@
 
 #include "agent_resource_info.h"
 
+#include "core/config/project_settings.h"
 #include "core/io/resource_format_binary.h"
 #include "core/io/resource_uid.h"
 #include "core/object/class_db.h"
+#include "core/object/script_language.h"
+#include "core/os/os.h"
+#include "scene/main/scene_tree.h"
 #include "scene/resources/resource_format_text.h"
 
 String AgentResourceInfo::get_file_uid(const String &p_path) {
@@ -51,6 +55,20 @@ String AgentResourceInfo::get_file_uid(const String &p_path) {
 	return uid == ResourceUID::INVALID_ID ? String() : ResourceUID::get_singleton()->id_to_text(uid);
 }
 
+bool AgentResourceInfo::prepare_autoload_metadata() {
+	ERR_FAIL_COND_V_MSG(Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop()) != nullptr, false, "Metadata placeholders require a tree-free MainLoop.");
+	// Match startup's declaration pass without constructing game singletons.
+	for (const KeyValue<StringName, ProjectSettings::AutoloadInfo> &entry : ProjectSettings::get_singleton()->get_autoload_list()) {
+		if (entry.value.is_singleton) {
+			for (int language = 0; language < ScriptServer::get_language_count(); language++) {
+				ScriptServer::get_language(language)->add_global_constant(entry.key, Variant());
+			}
+		}
+	}
+	return true;
+}
+
 void AgentResourceInfo::_bind_methods() {
 	ClassDB::bind_static_method("AgentResourceInfo", D_METHOD("get_file_uid", "path"), &AgentResourceInfo::get_file_uid);
+	ClassDB::bind_static_method("AgentResourceInfo", D_METHOD("prepare_autoload_metadata"), &AgentResourceInfo::prepare_autoload_metadata);
 }

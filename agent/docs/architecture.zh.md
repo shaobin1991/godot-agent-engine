@@ -75,3 +75,11 @@ Windows worker 与预览副本使用原生文件复制的进度回调检查取�
 `scene_sessions.py` 管理已导入的工程副本、私有配置和所属进程树。`runtime_session.gd` 实现明确的对象/资源操作，`scene_values.gd` 检查数据类型。`scene_snapshots.gd` 通过一次原生 Resource 深复制配合 PackedScene、ResourceSaver，保留可变资源共享关系和原始脚本引用。恢复替换声明的节点图，并按代数使旧句柄失效。接口和排除项见[真实场景会话](sessions.zh.md)；原有两类预览客户端同样使用私有配置和所属进程树。
 
 动作快照通过 Input 对 AgentSceneTree 的最小友元授权，在原 Input 锁内恢复已验证的动作缓存。按下/释放标记以相对物理/处理帧保存并重新定位，不推进时钟；普通 Input.action_press/release 会产生新边缘，因此不用于快照恢复。原引擎输入行为不变，物理设备状态和事件对象身份仍在声明范围之外。
+
+`scene_layout.gd` 在现有会话请求链路内计算有界 Control 几何，通过原生画布变换、多边形/视口相交及支持的祖先矩形裁剪，分别报告可见性过滤证据。不调用任意对象方法，不刷新延迟布局；未知裁剪与未认证的像素/输入可见性明确返回，无需独立服务或新增原生绑定。
+
+`scene_context.gd` 复用现有对象/属性/布局操作，聚合明确运行态目标、属性类型元数据和有界关联节点，区分运行态与源工程发布。`scene_observation.gd` 对显式推进和选定观测排序，绘制前后验证状态/布局，再生成完整或裁剪图像；`scene_sessions.py` 对嵌套观测图像复用捕获的所属路径/哈希校验。资源重试通过 `transaction_candidate.py` 同步任务内源字节及原生导入缓存，每轮继续完整验证并使用全新私有编辑器配置。
+
+源场景任务复用隔离导入/读取流程，再在无场景树MainLoop中检查SceneState。原生 `AgentResourceInfo.prepare_autoload_metadata` 仅按启动声明阶段登记单例名，拒绝运行SceneTree调用；该读取器不创建运行态autoload。属性级编辑使用scene_property_edits.gd，默认场景快照仍在scene_snapshots.gd。OwnedTemporaryDirectory为worker、任务、会话和事务候选复用有界Windows清理及artifacts规范路径检查。
+
+多场景源读取复用现有saved-scene任务和有界选择列表，共用导入、源版本及总扫描/响应预算。适配器在读取前后检查副本输入一致性，返回前检查原工程版本；原生生成的元数据/缓存与原始输入分别处理。

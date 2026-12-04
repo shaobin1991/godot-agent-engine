@@ -12,29 +12,72 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "agent/artifacts/release-checks"
 CHECKS = [
-    "verify_offscreen", "verify_native", "verify_event_loop", "verify_tasks", "verify_stdio", "verify_websocket",
-    "verify_bindings", "verify_objects", "verify_snapshots", "verify_mcp", "verify_external_mcp",
-    "verify_editor", "verify_engine_preflight", "verify_controlled_loop", "verify_scene_values",
-    "verify_runtime_projects", "verify_import", "verify_visual", "verify_visual_cases", "verify_project_files",
-    "verify_file_copy", "verify_editor_docs", "verify_project_preview", "verify_preview_workflow",
-    "verify_project_workflow", "verify_tracing", "verify_resource_transaction", "verify_resource_batch",
-    "verify_scene_sessions", "verify_session_input", "verify_gui_imports", "verify_engine_jobs",
-    "verify_resource_parallel", "verify_resource_batches", "release_smoke",
+    "verification_workers",
+    "verify_owned_directories",
+    "verify_large_capture",
+    "verify_transaction_candidate",
+    "verify_development_workflow",
+    "verify_authoring",
+    "verify_saved_context_batch",
+    "verify_offscreen",
+    "verify_native",
+    "verify_event_loop",
+    "verify_tasks",
+    "verify_stdio",
+    "verify_websocket",
+    "verify_bindings",
+    "verify_objects",
+    "verify_snapshots",
+    "verify_mcp",
+    "verify_external_mcp",
+    "verify_editor",
+    "verify_engine_preflight",
+    "verify_controlled_loop",
+    "verify_scene_values",
+    "verify_runtime_projects",
+    "verify_import",
+    "verify_visual",
+    "verify_visual_cases",
+    "verify_project_files",
+    "verify_file_copy",
+    "verify_editor_docs",
+    "verify_project_preview",
+    "verify_preview_workflow",
+    "verify_project_workflow",
+    "verify_tracing",
+    "verify_resource_transaction",
+    "verify_resource_batch",
+    "verify_scene_sessions",
+    "verify_scene_layout",
+    "verify_session_input",
+    "verify_gui_imports",
+    "verify_engine_jobs",
+    "verify_resource_parallel",
+    "verify_resource_batches",
+    "release_smoke",
 ]
 
 
 def private_check(command, log, timeout):
     """Run one gate on an inactive desktop with a kill-on-close owned process tree."""
     import ctypes
-    from ctypes import wintypes
     import msvcrt
+    from ctypes import wintypes
+
     import win32con
     import win32event
     import win32job
     import win32process
 
     user = ctypes.WinDLL("user32", use_last_error=True)
-    user.CreateDesktopW.argtypes = [wintypes.LPCWSTR, ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
+    user.CreateDesktopW.argtypes = [
+        wintypes.LPCWSTR,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+    ]
     user.CreateDesktopW.restype = wintypes.HANDLE
     user.CloseDesktop.argtypes = [wintypes.HANDLE]
     name = "AgentReleaseCheck_" + str(os.getpid())
@@ -53,10 +96,18 @@ def private_check(command, log, timeout):
             info.dwFlags = win32con.STARTF_USESTDHANDLES
             info.hStdInput = msvcrt.get_osfhandle(null.fileno())
             info.hStdOutput = info.hStdError = msvcrt.get_osfhandle(log.fileno())
-            for handle in (info.hStdInput, info.hStdOutput): os.set_handle_inheritable(handle, True)
+            for handle in (info.hStdInput, info.hStdOutput):
+                os.set_handle_inheritable(handle, True)
             process, thread, _, _ = win32process.CreateProcess(
-                command[0], subprocess.list2cmdline(command), None, None, True,
-                win32con.CREATE_SUSPENDED | win32con.CREATE_NO_WINDOW, dict(os.environ), str(ROOT), info,
+                command[0],
+                subprocess.list2cmdline(command),
+                None,
+                None,
+                True,
+                win32con.CREATE_SUSPENDED | win32con.CREATE_NO_WINDOW,
+                dict(os.environ),
+                str(ROOT),
+                info,
             )
             win32job.AssignProcessToJobObject(job, process)
             win32process.ResumeThread(thread)
@@ -65,24 +116,36 @@ def private_check(command, log, timeout):
             return win32process.GetExitCodeProcess(process)
     finally:
         job.Close()
-        if thread: thread.Close()
-        if process: process.Close()
+        if thread:
+            thread.Close()
+        if process:
+            process.Close()
         user.CloseDesktop(desktop)
 
 
 def inputs():
     files = list((ROOT / "agent/tools").glob("*.py")) + list((ROOT / "agent/workers").rglob("*.gd"))
     files += list((ROOT / "agent/api").glob("*.json"))
-    files += [ROOT / name for name in ["agent/mcp/package-lock.json", "agent/mcp/package.json",
-                                     "agent/baseline.json", "agent/release/version.json",
-                                     "agent/requirements-agent-lock.txt", "setup-release.bat"]]
+    files += [
+        ROOT / name
+        for name in [
+            "agent/mcp/package-lock.json",
+            "agent/mcp/package.json",
+            "agent/baseline.json",
+            "agent/release/version.json",
+            "agent/requirements-agent-lock.txt",
+            "setup-release.bat",
+        ]
+    ]
     files += list((ROOT / "bin").glob("*.exe"))
-    return {p.relative_to(ROOT).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+    return {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--resume", action="store_true", help="Keep passed checks only when all tested inputs still match")
+    parser.add_argument(
+        "--resume", action="store_true", help="Keep passed checks only when all tested inputs still match"
+    )
     args = parser.parse_args()
     OUTPUT.mkdir(parents=True, exist_ok=True)
     target = OUTPUT / "verification.json"
@@ -93,7 +156,8 @@ def main():
     results = [c for c in results if c["name"] in passed]
     report = dict(status="running", inputs_sha256=fingerprint, checks=results)
     for name in CHECKS:
-        if name in passed: continue
+        if name in passed:
+            continue
         started = time.monotonic()
         print("Checking", name, flush=True)
         log_path = OUTPUT / (name + ".log")
@@ -107,15 +171,15 @@ def main():
             result = dict(name=name, status="passed" if ok else "failed", exit_code=code)
         except Exception as error:
             result = dict(name=name, status="failed", error=str(error))
-        result.update(seconds=round(time.monotonic()-started,3), log=str(log_path))
+        result.update(seconds=round(time.monotonic() - started, 3), log=str(log_path))
         results.append(result)
-        target.write_text(json.dumps(report, indent=2)+"\n", encoding="utf-8")
+        target.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         if result["status"] != "passed":
             report["status"] = "failed"
-            target.write_text(json.dumps(report, indent=2)+"\n", encoding="utf-8")
+            target.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
             raise SystemExit("Release gate failed: " + name + "; inspect " + str(log_path))
     report["status"] = "passed"
-    target.write_text(json.dumps(report, indent=2)+"\n", encoding="utf-8")
+    target.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print("Release regression passed:", len(results), "checks", flush=True)
 
 

@@ -3,6 +3,10 @@ extends AgentSceneTree
 const Values = preload("scene_values.gd")
 const Snapshots = preload("scene_snapshots.gd")
 const Shutdown = preload("scene_shutdown.gd")
+const Layout = preload("scene_layout.gd")
+const Development = preload("scene_context.gd")
+const Observation = preload("scene_observation.gd")
+const PropertyEdits = preload("scene_property_edits.gd")
 const NODE_CLASSES = ["Node", "Node2D", "Node3D", "Control", "ColorRect", "Label", "Button", "Sprite2D", "MeshInstance3D",
 	"Camera2D", "Camera3D", "StaticBody2D", "RigidBody2D", "CharacterBody2D", "CollisionShape2D",
 	"StaticBody3D", "RigidBody3D", "CharacterBody3D", "CollisionShape3D", "CanvasLayer"]
@@ -71,17 +75,25 @@ func _agent_before_step(_delta):
 			event.button_mask = pointer_buttons
 			pointer_position = event.position
 			Input.parse_input_event(event)
-		elif request.get("kind", "action") == "pointer":
+		elif request.get("kind", "action") in ["pointer", "pointer_wheel"]:
 			var event = InputEventMouseButton.new()
 			event.position = Vector2(request.x, request.y)
 			event.global_position = event.position
 			event.button_index = request.button
-			event.pressed = request.pressed
-			var mask = 1 << (request.button - 1)
-			pointer_buttons = (pointer_buttons | mask) if request.pressed else (pointer_buttons & ~mask)
+			event.pressed = request.get("pressed", true)
+			if request.kind == "pointer_wheel":
+				event.factor = request.factor
+			else:
+				var mask = 1 << (request.button - 1)
+				pointer_buttons = (pointer_buttons | mask) if request.pressed else (pointer_buttons & ~mask)
 			event.button_mask = pointer_buttons
 			pointer_position = event.position
 			Input.parse_input_event(event)
+			if request.kind == "pointer_wheel":
+				Input.flush_buffered_events()
+				var released = event.duplicate()
+				released.pressed = false
+				Input.parse_input_event(released)
 		else:
 			var event = InputEventAction.new()
 			event.action = request.action
@@ -198,6 +210,15 @@ func _arguments(params, allowed, required = []):
 	return values.ok(true)
 
 
+func check_observation_version(params):
+	for key in ["expected_generation", "expected_revision"]:
+		if params.has(key):
+			var current = generation if key == "expected_generation" else revision
+			if not values.integer(params[key], 0, 9007199254740991) or params[key] != current:
+				return values.fail("Stale or invalid observation version: " + key)
+	return values.ok(true)
+
+
 func _agent_request(method, params):
 	var ready = ensure_world()
 	if not ready.ok and method not in ["runtime.status", "runtime.describe", "runtime.snapshot_restore", "runtime.snapshot_release", "runtime.pause", "runtime.resume", "runtime.prepare_close"]:
@@ -217,10 +238,14 @@ func _agent_request(method, params):
 			if result.ok:
 				result = values.ok({"node_classes": NODE_CLASSES, "resource_classes": RESOURCE_CLASSES,
 					"max_handles": 1024, "max_owned_resources": 128, "max_snapshots": 8, "max_snapshot_nodes": 512,
+					"layout_max_targets": Layout.MAX_TARGETS, "layout_max_ancestors": Layout.MAX_ANCESTORS,
 					"fixed_delta": 1.0 / get_fixed_rate(), "snapshot_scope": "declared scene/resource/rigid-body state; no VM stacks, contacts, GPU or external state"})
 		"runtime.find": result = _find(params)
 		"runtime.nodes": result = _nodes(params)
 		"runtime.get": result = get_properties(params)
+		"runtime.inspect_layout": result = Layout.inspect(self, params)
+		"runtime.context": result = Development.inspect(self, params)
+		"runtime.observe": result = Observation.observe(self, params)
 		"runtime.set": result = set_properties(params)
 		"runtime.apply": result = _apply_changes(params)
 		"runtime.create_node": result = _create_node(params)
@@ -310,7 +335,10 @@ func get_properties(params):
 
 
 func set_properties(params):
-	var checked = _arguments(params, ["handle", "property", "value"], ["handle", "property", "value"])
+	var checked = _arguments(params, ["handle", "property", "value", "expected_revision", "expected_generation"], ["handle", "property", "value"])
+	if not checked.ok:
+		return checked
+	checked = check_observation_version(params)
 	if not checked.ok:
 		return checked
 	if not is_controlled_paused():
@@ -333,11 +361,16 @@ func set_properties(params):
 
 
 func _apply_changes(params):
-	var checked = _arguments(params, ["changes"], ["changes"])
+	var checked = _arguments(params, ["changes", "expected_revision", "expected_generation", "rollback_scope"], ["changes"])
+	if not checked.ok:
+		return checked
+	checked = check_observation_version(params)
 	if not checked.ok:
 		return checked
 	if not is_controlled_paused() or not params.changes is Array or params.changes.is_empty() or params.changes.size() > 8:
 		return values.fail("Apply requires a paused session and 1..8 property changes")
+	if params.get("rollback_scope", "scene") not in ["scene", "properties"]:
+		return values.fail("Rollback scope must be scene or properties")
 	var declarations = []
 	for change in params.changes:
 		if not change is Dictionary:
@@ -352,6 +385,8 @@ func _apply_changes(params):
 		if not prepared.ok:
 			return prepared
 		declarations.append({"handle": change.handle, "properties": [change.property]})
+	if params.get("rollback_scope", "scene") == "properties":
+		return PropertyEdits.apply(self, params.changes)
 	var captured = snapshot_store.create(declarations)
 	if not captured.ok:
 		return captured
@@ -361,10 +396,10 @@ func _apply_changes(params):
 		if not applied.ok:
 			var restored = snapshot_store.restore(identifier)
 			snapshot_store.release(identifier)
-			return values.ok({"applied": false, "rolled_back": restored.ok, "error": applied.error,
+			return values.ok({"applied": false, "rolled_back": restored.ok, "rollback_scope": "scene", "error": applied.error,
 				"restore_error": "" if restored.ok else restored.error, "state": _status()})
 	snapshot_store.release(identifier)
-	return values.ok({"applied": true, "rolled_back": false, "state": _status()})
+	return values.ok({"applied": true, "rolled_back": false, "rollback_scope": "scene", "state": _status()})
 
 
 func _create_node(params):
@@ -502,7 +537,7 @@ func queue_input(params):
 
 
 func queue_pointer(params):
-	var checked = _arguments(params, ["x", "y", "button", "pressed"], ["x", "y"])
+	var checked = _arguments(params, ["x", "y", "button", "pressed", "wheel", "factor"], ["x", "y"])
 	if not checked.ok:
 		return checked
 	var button = params.get("button", 1)
@@ -513,8 +548,18 @@ func queue_pointer(params):
 			return values.fail("Expected finite viewport coordinates")
 	if params.x < 0 or params.y < 0 or params.x >= root.size.x or params.y >= root.size.y:
 		return values.fail("Pointer is outside the session viewport")
-	if params.has("pressed"):
-		input_events.append({"kind": "pointer", "x": params.x, "y": params.y, "button": button, "pressed": params.pressed})
+	if params.has("wheel"):
+		var buttons = {"up": MOUSE_BUTTON_WHEEL_UP, "down": MOUSE_BUTTON_WHEEL_DOWN, "left": MOUSE_BUTTON_WHEEL_LEFT, "right": MOUSE_BUTTON_WHEEL_RIGHT}
+		var factor = params.get("factor", 1.0)
+		if not params.wheel is String or not buttons.has(params.wheel) or params.has("button") or params.has("pressed"):
+			return values.fail("Wheel requires up/down/left/right and cannot include button or pressed")
+		if typeof(factor) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(factor)) or factor <= 0 or factor > 10:
+			return values.fail("Wheel factor must be finite in (0, 10]")
+		input_events.append({"kind": "pointer_wheel", "x": params.x, "y": params.y, "button": int(buttons[params.wheel]), "factor": factor})
+	elif params.has("factor"):
+		return values.fail("Pointer factor requires a wheel direction")
+	elif params.has("pressed"):
+		input_events.append({"kind": "pointer", "x": params.x, "y": params.y, "button": int(button), "pressed": params.pressed})
 	else:
 		input_events.append({"kind": "pointer_motion", "x": params.x, "y": params.y})
 	return values.ok({"queued": input_events.size(), "applies_before_next_physics_step": true})
@@ -575,37 +620,4 @@ func _export_scene(params):
 
 
 func _capture(params):
-	var checked = _arguments(params, ["inspect"])
-	if not checked.ok:
-		return checked
-	if not rendering or not is_controlled_paused():
-		return values.fail("Capture requires a rendering-enabled paused session")
-	var queries = params.get("inspect", [])
-	if not queries is Array or queries.size() > 8:
-		return values.fail("Capture accepts at most eight property queries")
-	flush_deferred_changes()
-	var state = []
-	for query in queries:
-		if not query is Dictionary:
-			return values.fail("Invalid capture property query")
-		var result = get_properties(query)
-		if not result.ok:
-			return result
-		state.append(result.value)
-	RenderingServer.force_draw(false, 0.0)
-	var image = root.get_texture().get_image()
-	if image == null or image.is_empty():
-		return values.fail("Root viewport did not produce an image")
-	export_serial += 1
-	DirAccess.make_dir_recursive_absolute("user://agent-exports")
-	var path = "user://agent-exports/" + str(export_serial) + ".png"
-	if image.save_png(path) != OK:
-		return values.fail("Capture PNG could not be saved")
-	for index in queries.size():
-		var after = get_properties(queries[index])
-		if not after.ok or after.value != state[index]:
-			DirAccess.remove_absolute(path)
-			return values.fail("Inspected state changed during drawing")
-	return values.ok({"file": ProjectSettings.globalize_path(path), "format": "png", "sha256": FileAccess.get_sha256(path),
-		"width": image.get_width(), "height": image.get_height(), "state": state, "logical_tick": logical_tick,
-		"physics_frames": Engine.get_physics_frames(), "generation": generation, "revision": revision})
+	return Observation.capture(self, params)

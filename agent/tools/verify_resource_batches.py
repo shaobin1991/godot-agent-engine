@@ -13,6 +13,7 @@ from project_files import collect
 from resource_batches import ResourceBatches
 from runtime_projects import ROOT
 from verification_project import PROJECT, SCENE
+from verification_workers import isolated_workers, worker_parent
 from verify_mcp import session, tool
 from verify_resource_transaction import RESOURCE
 from verify_visual import pixels
@@ -215,14 +216,14 @@ async def actual(project):
 
 def main():
     artifacts = ROOT / "artifacts"
-    before_workers = set((artifacts / "engine-workers").glob("worker-*"))
+    before_workers = set(worker_parent().glob("worker-*"))
     with tempfile.TemporaryDirectory(prefix="resource-batches-check-", dir=artifacts) as directory:
         project = Path(directory)
         (project / "project.godot").write_text(PROJECT, encoding="utf-8")
         (project / "preview.tscn").write_text(SCENE, encoding="utf-8")
         bounds(project)
         measurements = asyncio.run(actual(project))
-    assert set((artifacts / "engine-workers").glob("worker-*")) == before_workers
+    assert set(worker_parent().glob("worker-*")) == before_workers
     print(
         json.dumps(
             dict(
@@ -249,4 +250,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    with isolated_workers():
+        main()

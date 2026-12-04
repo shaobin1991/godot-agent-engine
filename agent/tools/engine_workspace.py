@@ -10,6 +10,30 @@ from project_files import copy_file, digest
 from runtime_projects import ROOT
 
 
+class OwnedTemporaryDirectory(tempfile.TemporaryDirectory[str]):
+    def __init__(self, *, prefix, dir):
+        base = Path(dir).resolve()
+        if not base.is_relative_to((ROOT / "artifacts").resolve()):
+            raise ValueError("Owned temporary directories must stay inside artifacts")
+        super().__init__(prefix=prefix, dir=base)
+
+    def cleanup(self):
+        target = Path(self.name)
+        if target.resolve() != target or not target.is_relative_to((ROOT / "artifacts").resolve()):
+            raise RuntimeError("Owned temporary directory was redirected")
+        # Windows may briefly retain image/directory mappings after all owned processes have exited.
+        for attempt in range(20):
+            try:
+                super().cleanup()
+                return
+            except OSError as error:
+                if getattr(error, "winerror", None) not in {5, 32, 145}:
+                    raise
+                if attempt == 19:
+                    raise
+                time.sleep(0.05)
+
+
 class EngineWorkspace:
     def __init__(self, editor, parent=None):
         self.source = Path(editor).resolve(strict=True)
@@ -20,7 +44,7 @@ class EngineWorkspace:
         if not base.resolve().is_relative_to((ROOT / "artifacts").resolve()):
             raise ValueError("Engine workspaces must stay inside the owned artifact directory")
         base.mkdir(parents=True, exist_ok=True)
-        self.temporary = tempfile.TemporaryDirectory(prefix="worker-", dir=base)
+        self.temporary = OwnedTemporaryDirectory(prefix="worker-", dir=base)
         self.root = Path(self.temporary.name).resolve()
         self.binary = self.root / "bin" / self.source.name
         try:
@@ -55,12 +79,4 @@ class EngineWorkspace:
         native_docs.remember(self.docs, self.source_sha256)
 
     def __exit__(self, *_):
-        # Windows can retain an exited executable's image mapping briefly.
-        for attempt in range(20):
-            try:
-                self.temporary.cleanup()
-                return
-            except PermissionError:
-                if attempt == 19:
-                    raise
-                time.sleep(0.05)
+        self.temporary.cleanup()

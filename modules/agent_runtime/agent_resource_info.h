@@ -40,4 +40,5 @@ protected:
 
 public:
 	static String get_file_uid(const String &p_path);
+	static bool prepare_autoload_metadata();
 };

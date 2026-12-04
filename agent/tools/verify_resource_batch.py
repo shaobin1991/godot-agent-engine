@@ -175,8 +175,6 @@ def replace(source,target):
 b.os.replace=replace
 b.transact(Path(sys.argv[1]),json.loads(sys.argv[2]),Path(sys.argv[3]))
 """
-        before_candidates = set(batch.STORE.glob("candidate-*"))
-        before_workers = set((ROOT / "artifacts/engine-workers").glob("worker-*"))
         exited = subprocess.run(
             [
                 sys.executable,
@@ -192,6 +190,11 @@ b.transact(Path(sys.argv[1]),json.loads(sys.argv[2]),Path(sys.argv[3]))
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
         assert exited.returncode == 23, exited.stdout + exited.stderr
+        with batch.project_lease(project) as (_, folder):
+            journal = batch.read_journal(project, folder)
+        owned_candidate = Path(journal["candidate_workspace"])
+        owned_worker = Path(journal["engine_workspace"])
+        assert owned_candidate.is_dir() and owned_worker.is_dir()
         assert (project / "a.tres").is_file() and not (project / "b.tres").exists()
         rejected(project, lambda: batch.transact(project, updates, EDITOR))
         # External edits must not be overwritten by recovery.
@@ -202,8 +205,7 @@ b.transact(Path(sys.argv[1]),json.loads(sys.argv[2]),Path(sys.argv[3]))
         assert batch.recover(project)["status"] == "rolled_back"
         assert (project / "a.tres").read_bytes() == original_a and not (project / "b.tres").exists()
         assert not list(project.glob(".agent-resource-*"))
-        assert set(batch.STORE.glob("candidate-*")) == before_candidates
-        assert set((ROOT / "artifacts/engine-workers").glob("worker-*")) == before_workers
+        assert not owned_candidate.exists() and not owned_worker.exists()
         with batch.project_lease(project):
             rejected(project, lambda: batch.transact(project, updates, EDITOR))
         asyncio.run(mcp_check(project))

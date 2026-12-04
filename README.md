@@ -6,12 +6,18 @@ English | [简体中文](README.zh.md)
 
 An experimental Godot fork for coding agents. Structured calls, controlled execution, and visual feedback let agents query the engine, change isolated experiment state, inspect results, and handle failures. The external agent host provides model planning and conversation; this project provides engine execution and feedback.
 
+
+Saved-source authoring context is also available through the existing job tools, with inheritance/instance overrides and source hashes. Runtime batches can explicitly select property-only recovery when a whole-scene snapshot is unsuitable. See [engine jobs](agent/docs/jobs.md) and [sessions](agent/docs/sessions.md).
+
 ## Agent-driven validation
 
 A controlled scene session keeps input, simulation, state inspection and images in one workflow:
 
 - Replay InputMap action presses, holds and releases without taking desktop focus.
 - Advance a specified number of physics frames, then inspect runtime properties without wall-clock waiting to choose the sample time.
+- Inspect a batch of UI rectangles for viewport overflow, ancestor clipping and visibility filters without drawing or advancing frames; request images when appearance needs checking.
+- Read task-scoped development context with typed properties and related layout, guard edits against stale session versions, and explicitly export/publish changes when they should reach source files.
+- Combine exact frame advancement and selected state/layout observations in one call, with optional full, pixel-region or Control-target images.
 - Capture off-screen PNGs together with selected state without advancing physics, making logic and visuals easier to compare at the same simulation step.
 - Repeat checks in isolated project copies with private user data and automatic worker cleanup, reducing setup work and the risk of changing the source project.
 

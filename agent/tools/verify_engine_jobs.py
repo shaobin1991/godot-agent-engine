@@ -26,6 +26,7 @@ from project_files import collect
 from resource_batch import project_lease
 from runtime_projects import ROOT
 from verification_project import PROJECT, SCENE
+from verification_workers import isolated_workers, worker_parent
 from verify_import import chunk
 from verify_mcp import session, tool
 from verify_offscreen import WindowObserver
@@ -393,14 +394,14 @@ script = ExtResource("1")
             ],
         )
         deadline = time.monotonic() + 25
-        while not list((ROOT / "artifacts/engine-workers").glob("worker-*/user-data/**/heavy-started.flag")):
+        while not list(worker_parent().glob("worker-*/user-data/**/heavy-started.flag")):
             row = await status(identifier)
             assert time.monotonic() < deadline and row["state"] not in TERMINAL, row
             await asyncio.sleep(0.02)
         await tool(client, "engine_job_control", operation="cancel", job_id=identifier)
         assert (await wait(identifier))["state"] == "canceled"
         assert collect(projects[0]) == before and not (projects[0] / "heavy.tres").exists()
-        assert not list((ROOT / "artifacts/engine-workers").glob("worker-*/user-data/**/heavy-started.flag"))
+        assert not list(worker_parent().glob("worker-*/user-data/**/heavy-started.flag"))
         await tool(client, "engine_job_control", operation="release", job_id=identifier)
         heavy.unlink()
         started = time.perf_counter()
@@ -444,7 +445,7 @@ def main():
     same_project_access()
     output = ROOT / "artifacts"
     workspace = "job-check-" + uuid.uuid4().hex[:12]
-    before_workers = set((output / "engine-workers").glob("worker-*"))
+    before_workers = set(worker_parent().glob("worker-*"))
     try:
         with tempfile.TemporaryDirectory(prefix="engine-jobs-check-", dir=output) as directory:
             root = Path(directory)
@@ -480,7 +481,7 @@ def main():
         if target.exists():
             assert target.resolve().parent == output.resolve() and target.name == workspace
             shutil.rmtree(target)
-    assert set((output / "engine-workers").glob("worker-*")) == before_workers
+    assert set(worker_parent().glob("worker-*")) == before_workers
     report = dict(
         status="passed",
         checks=[
@@ -505,4 +506,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    with isolated_workers():
+        main()

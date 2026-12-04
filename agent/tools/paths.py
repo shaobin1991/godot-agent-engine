@@ -46,8 +46,14 @@ def validate_scene(scene):
 
 def validate_preview(scene, width, height):
     validate_scene(scene)
-    if type(width) is not int or type(height) is not int or not 64 <= width <= 1920 or not 64 <= height <= 1080:
-        raise ValueError("width must be 64..1920 and height 64..1080, both integers")
+    if (
+        type(width) is not int
+        or type(height) is not int
+        or not 64 <= width <= 4096
+        or not 64 <= height <= 4096
+        or width * height > 8 * 1024 * 1024
+    ):
+        raise ValueError("width and height must be integers in 64..4096, with at most 8388608 total pixels")
 
 
 validate_scene(PREVIEW_SCENE)

@@ -52,6 +52,23 @@ Actual image checks require a graphical session. Static PNGs do not establish su
 
 ## Real scene sessions
 
-`python agent/tools/verify_session_input.py` additionally checks cold default-font import, copied configuration restoration after an exception, native Button press/hold/release delivery, ordered held-button motion within a frame, bounded audio-playback retirement on close, pointer validation and snapshot boundaries, source preservation and no visible/focused windows. It uses the repository's existing font in an owned temporary project.
+`python agent/tools/verify_session_input.py` additionally checks cold default-font import, copied configuration restoration after an exception, native Button press/hold/release delivery, ordered held-button motion within a frame, explicit JSON button indices 1..3 with integer masks and clean release, bounded audio-playback retirement on close, pointer validation and snapshot boundaries, source preservation and no visible/focused windows. It uses the repository's existing font in an owned temporary project.
 
 The same native MCP adapter provides `engine_session_open`, `engine_session_call` and `engine_session_control`. See [Real scene sessions](sessions.md) for object/resource lifetimes, export, exact physics stepping, declared rollback, 2D/3D capture and verification commands. Sessions use private profiles, project copies and owned process trees; snapshots exclude VM stacks, contact/solver caches, GPU and external state.
+
+`python agent/tools/verify_scene_layout.py` exercises the default adapter without a diagnostic service: batched Control overflow/clipping, Camera2D/CanvasLayer transforms, rotated geometry and negative scale, local nested viewports, unsupported clips, paused reads without deferred callbacks, stale/invalid targets, bounded traversal/output and source isolation. The release gate includes this check. These generic scenes do not establish model-host acceptance, final pixel visibility or token savings.
+
+Session, scheduler and parallel resource-job cleanup checks use a unique verification scope shared by direct workers and that check's MCP child. Crash recovery instead checks its journal-owned paths directly, preserving production path validation. They assert that the owned scope is empty, retaining it on failure, while leaving unrelated clients' directories untouched. Run `python agent/tools/verification_workers.py` to check this isolation independently.
+
+`verify_transaction_candidate.py` checks retry input reuse, reconstruction after importer/validator writes, source mutations and code-change cache invalidation. `verify_resource_parallel.py` additionally retries packaged resources while retaining shared-dependency, conflict, cancellation and merged reload checks. `verify_development_workflow.py` exercises context-driven creation/edit/publication, stale-version rejection, exact ordered observations, pixel-equivalent region/target crops, headless rejection and errors after advancement. Both new checks are included in the release runner. Model-host and token acceptance remain separate.
+
+`verify_authoring.py` checks saved-source inheritance/instance overrides, resource/type metadata without target instantiation (with an initialization positive control), source hashes and explicit publication, plus property-scoped failure/alias/packed-array restoration and unrecoverable setter/freed-target errors. It also confirms the default scene scope remains strict.
+
+`verify_owned_directories.py` injects transient/permanent Windows sharing failures, checks eventual cleanup, refuses external parents and propagates unrelated errors. Authoring checks include autoload-reference compilation without constructing the singleton and a runtime initialization positive control.
+
+`verify_saved_context_batch.py` compares separate and combined saved-scene reports/hashes, checks aggregate budgets, malformed/stale/missing selections and failure without partial results, then injects real importer/reader-side private-input rewrites and requires rejection while preserving original source files.
+It also asserts that malformed single/batch selections fail before worker creation, exercises these failures through MCP with zero engine processes, and reads valid Unicode targets with null/default fields and boundary relative counts.
+
+`python agent/tools/verify_large_capture.py` checks dimension/type/pixel-budget boundaries and a real 3840x1280 capture through MCP, including RGB-region pixels, unchanged physical/logical frames and source preservation.
+
+The input check also exercises four-direction wheel press/release pairs and factors, native ScrollContainer movement, simultaneous held-button masks, pending-input snapshot rejection and the shared queue limit through MCP.

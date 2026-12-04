@@ -14,6 +14,7 @@ from owned_process import run
 from project_files import collect, digest
 from runtime_projects import ROOT
 from verification_project import PROJECT, SCENE
+from verification_workers import isolated_workers, worker_parent
 from verify_mcp import session, tool
 from verify_resource_transaction import RESOURCE
 from verify_visual import pixels
@@ -94,10 +95,13 @@ async def actual(project):
 
         # Both scene edits start from one source revision; the later publication must revalidate.
         source = collect(project)
-        first = await submit([dict(resource="res://a.tscn", content=SCENE)])
-        second = await submit([dict(resource="res://b.tscn", content=SCENE)])
+        first = await submit([dict(resource="res://a.tscn", content=SCENE)], package=True)
+        second = await submit([dict(resource="res://b.tscn", content=SCENE)], package=True)
         rows, overlap = await pair(first, second)
         assert max(row["result"]["validation_attempts"] for row in rows) >= 2, rows
+        assert all(Path(row["result"]["package"]["path"]).is_file() for row in rows)
+        retried = next(row for row in rows if row["result"]["validation_attempts"] > 1)
+        assert retried["result"]["candidate_preparation"][1]["reused_files"] > 0
         assert all(row["writes"] and len(row["writes"]) == 1 for row in rows)
         assert all(digest(project / name) == value for name, value in source.items())
         assert (project / "a.tscn").is_file() and (project / "b.tscn").is_file()
@@ -167,7 +171,7 @@ async def actual(project):
 def main():
     scheduling()
     artifacts = ROOT / "artifacts"
-    before = set((artifacts / "engine-workers").glob("worker-*"))
+    before = set(worker_parent().glob("worker-*"))
     with tempfile.TemporaryDirectory(prefix="resource-parallel-", dir=artifacts) as directory:
         project = Path(directory)
         (project / "project.godot").write_text(PROJECT, encoding="utf-8")
@@ -192,7 +196,7 @@ def main():
             assert (
                 result.returncode == 0 and b"MERGED_DEPENDENCY_OK" in result.stdout and b"ERROR:" not in result.stdout
             ), result
-    assert set((artifacts / "engine-workers").glob("worker-*")) == before
+    assert set(worker_parent().glob("worker-*")) == before
     print(
         json.dumps(
             dict(
@@ -214,4 +218,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    with isolated_workers():
+        main()

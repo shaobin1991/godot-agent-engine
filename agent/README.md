@@ -135,3 +135,13 @@ Preview workers use the matching full Editor, with `GODOT_AGENT_OFFSCREEN=1` set
 ## Real scene sessions
 
 The same native MCP adapter provides `engine_session_open`, `engine_session_call` and `engine_session_control`. See [Real scene sessions](docs/sessions.md) for object/resource lifetimes, export, exact physics stepping, declared rollback, 2D/3D capture and verification commands. Sessions use private profiles, project copies and owned process trees; snapshots exclude VM stacks, contact/solver caches, GPU and external state.
+
+Use the session's `inspect_layout` operation for bounded UI geometry summaries before requesting images. It reports viewport overflow, ancestor rectangular clipping and visibility filters without drawing, advancing frames or flushing deferred work. Layout settlement and final pixel visibility are not certified; see the session guide for supported geometry and limits.
+
+`context` provides typed development data and related layout for explicit targets. Use its session versions to guard `apply`, then export/publish when edits should reach source. `observe` combines ordered steps and selected samples, optionally returning an image. `capture` and `observe.image` accept an explicit root-image pixel region or a root Control target; full images remain available. These operations complement existing editing tools without adding another service.
+
+Saved-source context jobs can read multiple scenes with one shared import and source version. Invalid target paths, duplicate targets and malformed field/relative selections are rejected before copying or importing the project; see [engine jobs](docs/jobs.md).
+
+Offscreen scene sessions and preview jobs accept explicitly sized viewports up to 4096 per axis within an 8,388,608-pixel budget, including 3840x1280 panoramas. Defaults stay small; see [sessions](docs/sessions.md) for image-size and resource limits.
+
+Controlled pointer replay includes bounded four-direction wheel gestures and scroll factors, delivered on the next controlled frame without leaving wheel buttons held; see [scene sessions](docs/sessions.md).

@@ -8,6 +8,7 @@ import os
 import sys
 from contextlib import asynccontextmanager
 
+import verification_workers
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from verify_native import DEFAULT_BINARY, ROOT
@@ -16,14 +17,23 @@ from verify_native import DEFAULT_BINARY, ROOT
 @asynccontextmanager
 async def session(config=None, *, diagnostics=False, forbid_native=False):
     arguments = [str(ROOT / "tools/mcp_server.py"), *(["--diagnostics"] if diagnostics else [])]
-    if forbid_native:
-        assert not diagnostics
+    if forbid_native or verification_workers.active_parent is not None:
+        assert not (forbid_native and diagnostics)
         bootstrap = (
             "import sys; sys.path.insert(0, " + repr(str(ROOT / "tools")) + "); "
-            "import mcp_server as server; "
-            "server.StdioClient = lambda *a, **k: (_ for _ in ()).throw(RuntimeError('Unexpected diagnostic service')); "
-            "server.mcp.run(transport='stdio')"
         )
+        if diagnostics:
+            bootstrap += "sys.argv.append('--diagnostics'); "
+        if verification_workers.active_parent is not None:
+            bootstrap += (
+                "from engine_workspace import EngineWorkspace; original_init = EngineWorkspace.__init__; "
+                "EngineWorkspace.__init__ = lambda self, editor, parent=None: original_init(self, editor, "
+                + repr(str(verification_workers.active_parent)) + " if parent is None else parent); "
+            )
+        bootstrap += "import mcp_server as server; "
+        if forbid_native:
+            bootstrap += "server.StdioClient = lambda *a, **k: (_ for _ in ()).throw(RuntimeError('Unexpected diagnostic service')); "
+        bootstrap += "server.mcp.run(transport='stdio')"
         arguments = ["-c", bootstrap]
     parameters = StdioServerParameters(
         command=sys.executable,

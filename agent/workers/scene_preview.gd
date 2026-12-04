@@ -58,10 +58,13 @@ func _capture(request: Dictionary) -> void:
 		return
 	for key in ["width", "height"]:
 		var value = request.get(key)
-		var upper = 1920 if key == "width" else 1080
+		var upper = 4096
 		if not (value is int or value is float) or not is_finite(value) or value != floor(value) or value < 64 or value > upper:
 			_error("Invalid capture dimensions")
 			return
+	if request.width * request.height > 8 * 1024 * 1024:
+		_error("Capture exceeds 8388608 pixels")
+		return
 	if not ResourceLoader.exists(scene_path):
 		_error("Scene does not exist: " + scene_path)
 		return

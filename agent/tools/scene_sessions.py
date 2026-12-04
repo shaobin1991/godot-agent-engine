@@ -3,13 +3,12 @@
 import base64
 import hashlib
 import json
-import tempfile
 import threading
 import uuid
 from contextlib import ExitStack
 from pathlib import Path
 
-from engine_workspace import EngineWorkspace
+from engine_workspace import EngineWorkspace, OwnedTemporaryDirectory
 from paths import validate_preview
 from project_capabilities import require, require_offscreen
 from project_files import collect, copy_file, digest
@@ -81,7 +80,7 @@ class SceneSession:
             self.control.check()
             self.output.mkdir(parents=True)
             self.worker = self.stack.enter_context(EngineWorkspace(self.editor))
-            directory = self.stack.enter_context(tempfile.TemporaryDirectory(prefix="project-", dir=self.output))
+            directory = self.stack.enter_context(OwnedTemporaryDirectory(prefix="project-", dir=self.output))
             self.project = Path(directory) / "project"
             with project_lease(self.source) as (source, folder):
                 require_recovered(folder)
@@ -221,16 +220,22 @@ class SceneSession:
                 if "error" in response:
                     raise RuntimeError(json.dumps(response["error"]))
                 result = response["result"]
+                if operation in {"context", "observe"}:
+                    result["source_snapshot_sha256"] = self.source_sha256
+                    result["source_freshness"] = "not_rechecked"
+                    result["scope"] = "isolated_runtime"
+                    result["saved_to_source"] = False
                 png = None
-                if operation in {"capture", "export_resource", "export_scene"}:
-                    file = Path(result["file"]).resolve(strict=True)
+                artifact = result.get("image") if operation == "observe" else result
+                if operation in {"capture", "export_resource", "export_scene"} or (operation == "observe" and artifact):
+                    file = Path(artifact["file"]).resolve(strict=True)
                     if not file.is_relative_to((self.worker.root / "user-data").resolve()):
                         raise RuntimeError("Runtime file escaped its owned user-data directory")
-                    maximum = 12 * 1024 * 1024 if operation == "capture" else 2 * 1024 * 1024
-                    if file.stat().st_size > maximum or digest(file) != result["sha256"]:
+                    maximum = 12 * 1024 * 1024 if operation in {"capture", "observe"} else 2 * 1024 * 1024
+                    if file.stat().st_size > maximum or digest(file) != artifact["sha256"]:
                         raise RuntimeError("Runtime file exceeded its limit or changed before reading")
                     data = file.read_bytes()
-                    if operation == "capture":
+                    if operation in {"capture", "observe"}:
                         if not data.startswith(b"\x89PNG\r\n\x1a\n"):
                             raise RuntimeError("Runtime did not return a PNG")
                         png = data
@@ -239,7 +244,7 @@ class SceneSession:
                         result["content"] = (
                             base64.b64encode(data).decode() if result["encoding"] == "base64" else data.decode("utf-8")
                         )
-                    del result["file"]
+                    del artifact["file"]
                 return result, png
             finally:
                 current_job.reset(token)

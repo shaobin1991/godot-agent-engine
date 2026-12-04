@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import asyncio
 import argparse
+import asyncio
 import base64
 import functools
 import hashlib
@@ -206,7 +206,7 @@ def engine_resource_recover(project_path: str) -> dict[str, Any]:
 
 @traced_tool()
 def engine_job_submit(
-    kind: Literal["project_import", "scene_preview", "resource_transaction"],
+    kind: Literal["project_import", "scene_preview", "resource_transaction", "saved_scene_context"],
     project_path: str,
     changes: list[dict[str, Any]] | None = None,
     package: StrictBool = False,
@@ -215,6 +215,7 @@ def engine_job_submit(
     height: StrictInt = 180,
     after: list[str] | None = None,
     timeout_seconds: StrictInt = 120,
+    context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Queue engine work: same-project reads or disjoint resource edits overlap; conflicting jobs queue.
 
@@ -222,6 +223,13 @@ def engine_job_submit(
     and preview use isolated copies; preview returns an image through engine_job_result.
     after lists retained jobs that must complete successfully first. Timeout includes
     queue time. Cancel before publication or receive an explicitly late request.
+    Group drafts for one publication round with engine_resource_batch; independent
+    resource jobs can repeat full import/validation after an intervening publication.
+    saved_scene_context takes context={targets:[{path,properties?}],ancestors?,children?,
+    expected_source_sha256?}; reads saved/inherited/instanced values without instantiating
+    the target scene. Runtime defaults/layout are not materialized; import/load may run code.
+    For multiple scenes use context={scenes:[{scene,targets,ancestors?,children?}],
+    expected_source_sha256?}. Up to eight total targets share one snapshot/import/read.
     """
     if scheduler is None:
         raise RuntimeError("Engine job scheduler is not initialized")
@@ -229,6 +237,8 @@ def engine_job_submit(
     if not (Path(project_path) / "project.godot").is_file():
         raise ValueError("Expected an existing trusted Godot project")
     write_paths = None
+    if (kind == "saved_scene_context") != (context is not None):
+        raise ValueError("context is required only for saved_scene_context jobs")
     if kind == "resource_transaction":
         if changes is None or not 1 <= len(changes) <= 8:
             raise ValueError("Resource jobs require 1..8 changes")
@@ -242,7 +252,7 @@ def engine_job_submit(
             return transact_resources(
                 project_path, changes, ROOT.parent / "bin/godot.windows.editor.x86_64.agent_editor.exe", package
             )
-        return run_project_job(project_path, scene, width, height, kind == "scene_preview")
+        return run_project_job(project_path, scene, width, height, kind == "scene_preview", context)
 
     return cast(
         dict[str, Any],
@@ -386,6 +396,9 @@ def engine_session_call(
         "find",
         "nodes",
         "get",
+        "inspect_layout",
+        "context",
+        "observe",
         "set",
         "apply",
         "create_node",
@@ -416,6 +429,17 @@ def engine_session_call(
     step advances 1..600 complete frames at the configured fixed physics delta.
     Mutations, snapshots, export and capture require pause. Capture returns real PNG
     pixels without advancing physics. A timed-out call closes its engine process.
+    inspect_layout takes 1..8 Control handles and optional tolerance (0..16 viewport
+    units); it reads geometry without rendering, stepping or flushing deferred work.
+    context reads explicit targets by path/handle, bounded relatives and typed editable
+    properties in the isolated runtime. set/apply accept expected_generation/revision.
+    apply rollback_scope defaults to scene; explicit properties restores only the listed
+    properties on failure, preserving handles when objects survive. Other setter effects
+    are outside that scope; rolled_back=false requires recovery or reopening the session.
+    observe orders explicit steps, property/layout samples and optional image in one
+    call. capture/observe image options select a pixel region or root Control target.
+    pointer accepts x/y and wheel=up/down/left/right with optional factor in (0,10].
+    Wheel excludes button/pressed and delivers a press/release pair next frame.
     """
     if sessions is None:
         raise RuntimeError("Scene sessions are not initialized")

@@ -9,17 +9,17 @@ import os
 import re
 import shutil
 import subprocess
-import tempfile
 import time
 import uuid
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
-from engine_workspace import EngineWorkspace
+from engine_workspace import EngineWorkspace, OwnedTemporaryDirectory
 from import_settings import deferred_gui_import
 from owned_process import run
-from project_files import collect, copy_file, digest
+from project_files import collect, digest
 from runtime_projects import ROOT
+from transaction_candidate import SourceChanged, import_snapshot, synchronize
 from worker_control import checkpoint, commit_fence, current_job, phase
 
 STORE = ROOT / "artifacts/resource-sets"
@@ -251,18 +251,24 @@ class ProjectChanged(RuntimeError):
 
 
 def transact(project, changes, editor, package=False, *, expected_source=None):
-    for attempt in range(3):
-        try:
-            result = prepare_transaction(project, changes, editor, package, expected_source)
-            result["validation_attempts"] = attempt + 1
-            return result
-        except ProjectChanged:
-            if attempt == 2:
-                raise RuntimeError("Project kept changing; retry the transaction from current source") from None
-            phase("revalidate")
+    STORE.mkdir(parents=True, exist_ok=True)
+    with OwnedTemporaryDirectory(prefix="candidate-", dir=STORE) as temporary:
+        preparation = dict(source=None, attempts=[], imports={})
+        for attempt in range(3):
+            try:
+                result = prepare_transaction(
+                    project, changes, editor, package, expected_source, Path(temporary), preparation
+                )
+                result["validation_attempts"] = attempt + 1
+                result["candidate_preparation"] = preparation["attempts"]
+                return result
+            except ProjectChanged:
+                if attempt == 2:
+                    raise RuntimeError("Project kept changing; retry the transaction from current source") from None
+                phase("revalidate")
 
 
-def prepare_transaction(project, changes, editor, package, expected_source):
+def prepare_transaction(project, changes, editor, package, expected_source, workspace, preparation):
     if not isinstance(changes, list) or not 1 <= len(changes) <= 8 or type(package) is not bool:
         raise ValueError("Expected 1..8 resource changes and a boolean package option")
     with project_lease(project, wait=current_job.get() is not None) as (project, folder):
@@ -275,39 +281,37 @@ def prepare_transaction(project, changes, editor, package, expected_source):
     transaction_id = uuid.uuid4().hex
     logs = folder / "transactions" / transaction_id
     logs.mkdir(parents=True)
-    with (
-        tempfile.TemporaryDirectory(prefix="candidate-", dir=STORE) as temporary,
-        EngineWorkspace(editor) as worker,
-    ):
-        workspace = Path(temporary)
+    attempt_output = workspace / transaction_id
+    attempt_output.mkdir()
+    with EngineWorkspace(editor) as worker:
         candidate = workspace / "project"
         phase("copy")
         with project_lease(project, wait=current_job.get() is not None) as (_, folder):
             require_recovered(folder)
             if collect(project) != files:
                 raise ProjectChanged("Project changed before copying")
-            for name, expected in files.items():
-                source, copied = project / name, candidate / name
-                if source.resolve() != source:
-                    raise ValueError("Project resources must not contain redirects or links")
-                copied.parent.mkdir(parents=True, exist_ok=True)
-                copy_file(source, copied)
-                if digest(copied) != expected:
-                    raise ProjectChanged("Project changed while copying")
+            try:
+                preparation["attempts"].append(
+                    synchronize(project, candidate, files, preparation["source"], preparation["imports"])
+                )
+            except SourceChanged as error:
+                raise ProjectChanged(str(error)) from error
+            preparation["source"] = files
             if collect(project, False) != baseline:
                 raise ProjectChanged("Project changed while copying")
         requests = []
         for index, row in enumerate(rows):
             target = candidate / row["resource"][6:]
-            original = workspace / (str(index) + target.suffix)
+            original = attempt_output / (str(index) + target.suffix)
             if target.exists():
                 shutil.copy2(target, original)
             target.write_bytes(row.pop("data"))
             requests.append(dict(resource=row["resource"], original=str(original) if original.exists() else ""))
         phase("import")
         run_engine(worker, candidate, "", {}, logs / "import.log", True)
+        preparation["imports"] = import_snapshot(candidate, files)
         phase("validate")
-        pack = workspace / "resources.pck"
+        pack = attempt_output / "resources.pck"
         validation = run_engine(
             worker,
             candidate,
@@ -321,7 +325,7 @@ def prepare_transaction(project, changes, editor, package, expected_source):
             raise RuntimeError("Resource worker user data escaped its private workspace")
         package_result = None
         if package:
-            empty = workspace / "pack-check"
+            empty = attempt_output / "pack-check"
             empty.mkdir()
             (empty / "project.godot").write_text("config_version=5\n", encoding="utf-8")
             checked = run_engine(
