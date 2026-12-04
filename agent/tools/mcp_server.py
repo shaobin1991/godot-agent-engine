@@ -120,6 +120,7 @@ def traced_tool(*, diagnostic=False):
     def register(function):
         if diagnostic and not DIAGNOSTICS:
             return function
+
         @functools.wraps(function)
         async def invoke(*args, **kwargs):
             trace_id = kwargs.pop("trace_id", None)
@@ -375,16 +376,23 @@ def engine_session_open(
     rendering: StrictBool = False,
     width: StrictInt = 320,
     height: StrictInt = 180,
+    startup_timeout_seconds: StrictFloat | StrictInt = 30,
 ) -> dict[str, Any]:
     """Open a paused real scene in a private trusted-project copy; at most two sessions.
 
     Project scripts run in an owned engine process. Source files and application saves
     remain separate. Rendering requires the offscreen-capable Windows OpenGL editor.
     Close sessions when finished to release their processes, resources and private files.
+    Startup readiness waits 0.1..120 seconds (default 30), excluding copy and import.
     """
     if sessions is None:
         raise RuntimeError("Scene sessions are not initialized")
-    return cast(dict[str, Any], sessions.open(project_path, scene, physics_hz, rendering, width, height))
+    return cast(
+        dict[str, Any],
+        sessions.open(
+            project_path, scene, physics_hz, rendering, width, height, startup_timeout=startup_timeout_seconds
+        ),
+    )
 
 
 @traced_tool()
@@ -650,7 +658,13 @@ def project_preview_close() -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Complementary project runtime tools; general editing stays with upstream Godot MCP")
-    parser.add_argument("--diagnostics", action="store_true", help="Also expose legacy fixture, detached-object, version and fixed-UI tools")
+    parser = argparse.ArgumentParser(
+        description="Complementary project runtime tools; general editing stays with upstream Godot MCP"
+    )
+    parser.add_argument(
+        "--diagnostics",
+        action="store_true",
+        help="Also expose legacy fixture, detached-object, version and fixed-UI tools",
+    )
     parser.parse_args()
     mcp.run(transport="stdio")

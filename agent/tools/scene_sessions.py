@@ -52,7 +52,14 @@ class SessionControl:
 
 
 class SceneSession:
-    def __init__(self, project, scene, physics_hz, rendering, width, height, editor=EDITOR):
+    def __init__(self, project, scene, physics_hz, rendering, width, height, editor=EDITOR, startup_timeout=30):
+        if (
+            isinstance(startup_timeout, bool)
+            or not isinstance(startup_timeout, (int, float))
+            or not 0.1 <= startup_timeout <= 120
+        ):
+            raise ValueError("startup_timeout must be 0.1..120 seconds")
+        self.startup_timeout = startup_timeout
         validate_preview(scene, width, height)
         if type(physics_hz) is not int or not 1 <= physics_hz <= 240 or type(rendering) is not bool:
             raise ValueError("Expected physics_hz 1..240 and a boolean rendering option")
@@ -158,7 +165,7 @@ class SceneSession:
             phase("session_start")
             self.rpc = RPCProcess(command, self.output / "runtime.log", self.worker.env)
             self.stack.callback(self.rpc.close)
-            status = self.rpc.call("runtime.status", timeout=30)
+            status = self.rpc.call("runtime.status", timeout=self.startup_timeout)
             if "error" in status or not status.get("result", {}).get("scene_available"):
                 raise RuntimeError("Scene session startup failed; inspect " + str(self.rpc.log_path))
             self.control.check()
@@ -186,6 +193,7 @@ class SceneSession:
                 active_pids=sorted(self.control.pids),
                 rendering=self.rendering,
                 physics_hz=self.physics_hz,
+                startup_timeout_seconds=self.startup_timeout,
                 source=str(self.source),
                 source_content_sha256=getattr(self, "source_sha256", None),
                 editor_sha256=getattr(getattr(self, "worker", None), "source_sha256", None),
@@ -297,11 +305,13 @@ class SceneSessions:
         self.sessions = {}
         self.closed = False
 
-    def open(self, project, scene, physics_hz=60, rendering=False, width=320, height=180, editor=EDITOR):
+    def open(
+        self, project, scene, physics_hz=60, rendering=False, width=320, height=180, editor=EDITOR, startup_timeout=30
+    ):
         with self.lock:
             if self.closed or len(self.sessions) >= 2:
                 raise RuntimeError("Scene-session capacity reached or manager closed; close an existing session first")
-            session = SceneSession(project, scene, physics_hz, rendering, width, height, editor)
+            session = SceneSession(project, scene, physics_hz, rendering, width, height, editor, startup_timeout)
             self.sessions[session.identity] = session
         try:
             session.start()

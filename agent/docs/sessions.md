@@ -109,3 +109,11 @@ This scope does not restore unselected fields, referenced-resource internals, no
 Viewport dimensions are explicit: each axis must be an integer in 64..4096, with at most 8,388,608 total pixels. Defaults remain 320x180. For a panorama, open a rendering session at 3840x1280 and use the existing capture/observe operations; one image comes from one viewport without application-specific tiling. The 12 MiB PNG file limit still applies, so a high-entropy image can be rejected even within the pixel budget. Larger viewports require more rendering resources; no GPU or token savings are implied.
 
 For a wheel gesture use `pointer` with `x`, `y`, `wheel: "up"|"down"|"left"|"right"` and optional `factor` (finite, greater than 0 and at most 10; default 1). Do not include `button` or `pressed`; `factor` is only valid with `wheel`. The gesture occupies one shared queue slot and delivers an ordered press/release pair before the next physics frame, leaving held mouse buttons unchanged. Pending gestures block snapshots just like other pointer events. This drives native scroll/zoom handlers without moving the desktop cursor; fractional-factor behavior depends on the receiving control.
+
+### Startup readiness budget
+
+`engine_session_open(..., startup_timeout_seconds=30)` accepts a numeric readiness timeout from 0.1 to 120 seconds. The Python manager exposes the same option as `SceneSessions.open(..., startup_timeout=30)`. Set a larger value explicitly for a trusted scene whose initialization legitimately exceeds the default. The selected value is returned as `startup_timeout_seconds` in session metadata.
+
+This budget covers the runtime readiness RPC after the scene process starts, including scene loading and initialization; it does not replace the separate copy/import budgets or bound the entire open request. Timeout still closes the owned process tree and private workspace. Cancellation remains active during the wait. Increasing the budget does not accelerate initialization or provide loading progress from inside a blocked script. Project-owned staged loading can continue using the existing explicit calls; no fallback to visible windows is made.
+
+The MCP client must also allow enough total request time for copy, import and readiness. This parameter does not extend the host/client deadline.

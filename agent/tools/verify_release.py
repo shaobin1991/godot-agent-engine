@@ -49,6 +49,7 @@ CHECKS = [
     "verify_resource_transaction",
     "verify_resource_batch",
     "verify_scene_sessions",
+    "verify_session_startup",
     "verify_scene_layout",
     "verify_session_input",
     "verify_gui_imports",
