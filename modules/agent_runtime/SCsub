@@ -2,6 +2,7 @@
 from misc.utility.scons_hints import *
 
 import sys
+from pathlib import Path
 
 Import("env")
 Import("env_modules")
@@ -13,6 +14,10 @@ bindings = env_agent.CommandNoCache(
     [[sys.executable, "$SOURCE"]],
 )
 module_obj = []
-env_agent.add_source_files(module_obj, "*.cpp")
+sources = [str(p) for p in Path(Dir(".").abspath).glob("*.cpp") if not p.name.endswith(("_windows.cpp", "_posix.cpp"))]
+suffix = "windows" if env["platform"] == "windows" else "posix"
+sources += [str(p) for p in Path(Dir(".").abspath).glob("*_" + suffix + ".cpp")]
+sources.sort()
+env_agent.add_source_files(module_obj, sources)
 env_agent.Depends(module_obj, bindings)
 env.modules_sources += module_obj

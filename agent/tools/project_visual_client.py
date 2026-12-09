@@ -16,9 +16,8 @@ from paths import PREVIEW_SCENE, PROJECT_SOURCE, validate_preview
 from prepare_project_preview import STAGE, acquire_project
 from preview_snapshot import changes, materialize, status
 from project_capabilities import require_offscreen
-from runtime_projects import ARTIFACTS
+from runtime_projects import ARTIFACTS, ROOT
 from trace_journal import journal
-from verify_native import ROOT
 from visual_client import VISUAL_BINARY
 
 

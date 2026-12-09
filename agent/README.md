@@ -8,7 +8,7 @@ See the [root README](../README.md) for capabilities and [baseline.json](baselin
 
 ## Requirements and build
 
-Building requires Windows x64, the Visual Studio 2022 C++ toolchain, and Windows SDK. Use a dedicated virtual environment for Python tools:
+The full Editor/package profile below requires Windows x64, the Visual Studio 2022 C++ toolchain, and Windows SDK. The native diagnostic service builder selects the local desktop toolchain; see [platform status](docs/platforms.md). Use a dedicated virtual environment for Python tools:
 
 ```powershell
 py -3.12 -m venv .venv
@@ -159,3 +159,7 @@ Set `GODOT_AGENT_ARTIFACT_ROOT` before launching the adapter to a dedicated, emp
 For a frozen installation, also set `PYTHONDONTWRITEBYTECODE=1` to avoid Python bytecode writes. Source projects remain writable when publishing intentional edits. This is runtime storage configuration; compiler outputs, build manifests, packaging and the complete development test suite keep their installation/build paths. It does not sandbox trusted project scripts.
 
 Changing roots does not move old snapshots or journals. Keep the same artifact and worker roots while transactions need recovery. Recovery refuses to delete a worker with missing or mismatched ownership; older journals without a worker token retain that workspace for manual inspection after resource rollback. Never delete recovery evidence to switch configurations.
+
+## Host platform backends
+
+Shared runtime workflows select host adapters for file leases, private directories, executable lookup and owned processes. Full scene-session support remains Windows. Linux native diagnostic transports are built and tested in WSL; Linux/macOS trusted-project worker ownership and no-show rendering remain pending. See [host platform status](docs/platforms.md) for implementation and verification boundaries.

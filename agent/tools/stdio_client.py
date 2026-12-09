@@ -5,34 +5,41 @@ import queue
 import subprocess
 import threading
 
+from host_platform import engine_binary, process_backend
+from owned_process import OwnedProcess
 from paths import NATIVE_PROJECT, ensure_native_cache
 from runtime_projects import ARTIFACTS
-from verify_native import DEFAULT_BINARY
 
 
 class StdioClient:
     def __init__(self, label="stdio"):
+        process_backend()
         ensure_native_cache()
-        actual = DEFAULT_BINARY.with_name(DEFAULT_BINARY.name.replace(".console.exe", ".exe"))
+        actual = engine_binary("service")
         (ARTIFACTS).mkdir(exist_ok=True)
         self.log = (ARTIFACTS / f"{label}.stderr.log").open("wb")
-        self.process = subprocess.Popen(
-            [
-                str(actual),
-                "--quiet",
-                "--headless",
-                "--path",
-                str(NATIVE_PROJECT),
-                "--main-loop",
-                "AgentMainLoop",
-                "--",
-                "--transport",
-                "stdio",
-            ],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=self.log,
-        )
+        try:
+            self.owner = OwnedProcess(
+                [
+                    str(actual),
+                    "--quiet",
+                    "--headless",
+                    "--path",
+                    str(NATIVE_PROJECT),
+                    "--main-loop",
+                    "AgentMainLoop",
+                    "--",
+                    "--transport",
+                    "stdio",
+                ],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=self.log,
+            )
+        except BaseException:
+            self.log.close()
+            raise
+        self.process = self.owner.process
         self.lines = queue.Queue()
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
@@ -61,9 +68,7 @@ class StdioClient:
         return value
 
     def close(self):
-        if self.process.poll() is None:
-            self.process.kill()
-            self.process.wait(timeout=5)
+        self.owner.close()
         if not self.process.stdin.closed:
             try:
                 self.process.stdin.close()

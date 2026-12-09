@@ -4,7 +4,6 @@ import argparse
 import asyncio
 import hashlib
 import json
-import msvcrt
 import os
 import subprocess
 import tempfile
@@ -12,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import resource_transaction as transaction
+from host_platform import engine_binary, lock_file
 from project_files import collect, digest
 from runtime_projects import ROOT
 
@@ -78,20 +78,20 @@ def verify(editor):
         key = hashlib.sha256(os.path.normcase(str(project / "world.tscn")).encode()).hexdigest()
         lease_path = ROOT / "artifacts/resource-transactions/locks" / (key + ".lock")
         with lease_path.open("r+b") as lease:
-            msvcrt.locking(lease.fileno(), msvcrt.LK_NBLCK, 1)
+            lock_file(lease)
             rejected(lambda: publish(expected=updated["sha256"]))
         with patch("resource_transaction.os.replace", side_effect=OSError("injected publication failure")):
             rejected(lambda: publish(content=SCENE, expected=updated["sha256"]))
-        with patch("resource_transaction.subprocess.run", side_effect=subprocess.TimeoutExpired("validator", 60)):
+        with patch("resource_transaction.run_owned", side_effect=subprocess.TimeoutExpired("validator", 60)):
             rejected(lambda: publish(content=SCENE, expected=updated["sha256"]))
-        original_run = subprocess.run
+        original_validator = transaction.run_owned
 
         def edit_during_validation(*args, **kwargs):
-            result = original_run(*args, **kwargs)
+            result = original_validator(*args, **kwargs)
             (project / "world.tscn").write_text(SCENE.replace("0.25", "0.75"), encoding="utf-8")
             return result
 
-        with patch("resource_transaction.subprocess.run", edit_during_validation):
+        with patch("resource_transaction.run_owned", edit_during_validation):
             try:
                 publish(content=SCENE, expected=updated["sha256"])
             except RuntimeError:
@@ -104,7 +104,7 @@ def verify(editor):
             'extends SceneTree\nfunc _initialize():\n\tvar node = load("res://world.tscn").instantiate()\n\tassert(is_equal_approx(node.rotation, 0.75))\n\tassert(load("res://colors.tres").interpolation_mode == 1)\n\tnode.free()\n\tprint("RESOURCE_RELOAD_OK")\n\tquit()\n',
             encoding="utf-8",
         )
-        checked = original_run(
+        checked = subprocess.run(
             [str(editor), "--headless", "--path", str(project), "--script", str(script)],
             capture_output=True,
             timeout=30,
@@ -128,7 +128,7 @@ def verify(editor):
             "MCP create and existing-file rejection",
         ],
         editor_sha256=digest(editor),
-        mcp_editor_sha256=digest(ROOT.parent / "bin/godot.windows.editor.x86_64.agent_editor.exe"),
+        mcp_editor_sha256=digest(engine_binary()),
     )
     (artifacts / "verification.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))

@@ -29,48 +29,30 @@
 /**************************************************************************/
 
 #pragma once
-
-#include "core/os/mutex.h"
-#include "core/os/thread.h"
-#include "core/templates/vector.h"
-
-#include <windows.h>
-
+#include "agent_platform.h"
+class AgentStdioBackend {
+public:
+	virtual bool start() = 0;
+	virtual AgentPlatform::WaitHandle get_event() const = 0;
+	virtual void drain_input(Vector<uint8_t> &r_bytes, bool &r_eof, bool &r_failed) = 0;
+	virtual bool queue_output(const Vector<uint8_t> &p_bytes) = 0;
+	virtual bool has_pending_output() = 0;
+	virtual void stop_reading() = 0;
+	virtual void finish() = 0;
+	virtual ~AgentStdioBackend() = default;
+};
+AgentStdioBackend *create_agent_stdio_backend();
 class AgentStdio {
-	static constexpr int MAX_BUFFER = 65536;
-	Mutex mutex;
-	Thread reader;
-	Thread writer;
-	HANDLE input = nullptr;
-	HANDLE output = nullptr;
-	HANDLE reader_handle = nullptr;
-	HANDLE writer_handle = nullptr;
-	HANDLE reader_ready = nullptr;
-	HANDLE writer_ready = nullptr;
-	HANDLE reader_done = nullptr;
-	HANDLE writer_done = nullptr;
-	HANDLE io_event = nullptr;
-	HANDLE output_event = nullptr;
-	Vector<uint8_t> incoming;
-	Vector<uint8_t> outgoing;
-	int outstanding_output = 0;
-	bool read_stopping = false;
-	bool write_stopping = false;
-	bool eof = false;
-	bool failed = false;
-	static void read_entry(void *p_self);
-	static void write_entry(void *p_self);
-	void read_loop();
-	void write_loop();
-	static void cancel_and_join(Thread &p_thread, HANDLE p_native_thread, HANDLE p_done);
+	AgentStdioBackend *backend = nullptr;
 
 public:
-	bool start();
-	HANDLE get_event() const { return io_event; }
-	void drain_input(Vector<uint8_t> &r_bytes, bool &r_eof, bool &r_failed);
-	bool queue_output(const Vector<uint8_t> &p_bytes);
-	bool has_pending_output();
-	void stop_reading();
-	void finish();
+	AgentStdio();
+	bool start() { return backend->start(); }
+	AgentPlatform::WaitHandle get_event() const { return backend->get_event(); }
+	void drain_input(Vector<uint8_t> &r_bytes, bool &r_eof, bool &r_failed) { backend->drain_input(r_bytes, r_eof, r_failed); }
+	bool queue_output(const Vector<uint8_t> &p_bytes) { return backend->queue_output(p_bytes); }
+	bool has_pending_output() { return backend->has_pending_output(); }
+	void stop_reading() { backend->stop_reading(); }
+	void finish() { backend->finish(); }
 	~AgentStdio();
 };

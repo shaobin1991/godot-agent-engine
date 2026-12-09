@@ -349,15 +349,15 @@ bool AgentSceneTree::process(double p_delta) {
 		return true;
 	}
 	const uint64_t now = OS::get_singleton()->get_ticks_usec();
-	DWORD timeout = INFINITE;
+	int64_t timeout = -1;
 	if (stopping) {
 		timeout = 10;
 	} else if (!controlled_paused) {
-		timeout = now >= next_tick_usec ? 0 : DWORD((next_tick_usec - now + 999) / 1000);
+		timeout = now >= next_tick_usec ? 0 : int64_t((next_tick_usec - now + 999) / 1000);
 	}
 	if (input.find('\n') < 0) {
-		HANDLE event = stdio.get_event();
-		MsgWaitForMultipleObjectsEx(1, &event, timeout, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+		Vector<AgentPlatform::WaitHandle> events = { stdio.get_event() };
+		AgentPlatform::wait(events, timeout, true);
 	}
 	process_requests();
 	if (stopping) {

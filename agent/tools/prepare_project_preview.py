@@ -3,23 +3,22 @@
 import argparse
 import hashlib
 import json
-import msvcrt
 import shutil
 import time
 
 from engine_workspace import EngineWorkspace
+from host_platform import engine_binary, lock_file
 from owned_process import run as run_owned
-from paths import ENGINE_ROOT, PREVIEW_SCENE, PREVIEW_WORKSPACE, PROJECT_SOURCE
+from paths import PREVIEW_SCENE, PREVIEW_WORKSPACE, PROJECT_SOURCE
 from preview_snapshot import collect
 from project_files import copy_file
 from resource_batch import project_lease, require_recovered, run_engine
-from runtime_projects import ARTIFACTS
+from runtime_projects import ARTIFACTS, ROOT
 from trace_journal import journal
-from verify_native import ROOT
 
 SOURCE = PROJECT_SOURCE
 STAGE = PREVIEW_WORKSPACE / "project"
-EDITOR = ENGINE_ROOT / "bin/godot.windows.editor.x86_64.agent_editor.exe"
+EDITOR = engine_binary()
 
 
 def owned(path):
@@ -31,12 +30,8 @@ def acquire_project():
     owned(STAGE)
     STAGE.parent.mkdir(parents=True, exist_ok=True)
     lease = (STAGE.parent / "project.lock").open("a+b")
-    if lease.tell() == 0:
-        lease.write(b"0")
-        lease.flush()
-    lease.seek(0)
     try:
-        msvcrt.locking(lease.fileno(), msvcrt.LK_NBLCK, 1)
+        lock_file(lease)
     except OSError as error:
         lease.close()
         raise RuntimeError("Game snapshot is in use; close its renderer before refresh") from error

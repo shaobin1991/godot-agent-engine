@@ -12,6 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "agent/artifacts/release-checks"
 CHECKS = [
+    "verify_host_platform",
+    "verify_native_platform",
     "verification_workers",
     "verify_owned_directories",
     "verify_artifact_root",

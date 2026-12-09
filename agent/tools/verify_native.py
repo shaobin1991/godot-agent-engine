@@ -12,10 +12,11 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from host_platform import engine_binary
 from paths import ENGINE_ROOT, NATIVE_PROJECT, ensure_native_cache
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_BINARY = ENGINE_ROOT / "bin/godot.windows.template_debug.x86_64.agent.console.exe"
+DEFAULT_BINARY = engine_binary("service", console=True)
 
 
 class Connection:

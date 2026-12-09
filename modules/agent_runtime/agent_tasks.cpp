@@ -53,9 +53,9 @@ Dictionary AgentTasks::snapshot_locked(const String &p_id, const Task &p_task) c
 }
 
 bool AgentTasks::start() {
-	work_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-	stop_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-	completion_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+	work_event = AgentPlatform::create_event();
+	stop_event = AgentPlatform::create_event();
+	completion_event = AgentPlatform::create_event();
 	if (!work_event || !stop_event || !completion_event) {
 		return false;
 	}
@@ -74,7 +74,7 @@ void AgentTasks::worker_entry(void *p_self) {
 
 void AgentTasks::notify_locked() {
 	notifications++;
-	SetEvent(completion_event);
+	AgentPlatform::set_event(completion_event);
 }
 
 void AgentTasks::run() {
@@ -82,7 +82,7 @@ void AgentTasks::run() {
 	while (true) {
 		String id;
 		int duration = 0;
-		HANDLE cancel = nullptr;
+		AgentPlatform::Event cancel = nullptr;
 		{
 			MutexLock lock(mutex);
 			if (stopping) {
@@ -95,25 +95,27 @@ void AgentTasks::run() {
 				task.state = "running";
 				duration = task.duration_ms;
 				cancel = task.cancel_event;
+			} else {
+				AgentPlatform::reset_event(work_event);
 			}
 		}
 		if (id.is_empty()) {
-			HANDLE events[] = { stop_event, work_event };
-			if (WaitForMultipleObjects(2, events, FALSE, INFINITE) != WAIT_OBJECT_0 + 1) {
+			Vector<AgentPlatform::WaitHandle> events = { AgentPlatform::event_handle(stop_event), AgentPlatform::event_handle(work_event) };
+			if (AgentPlatform::wait(events) != 1) {
 				break;
 			}
 			continue;
 		}
 		// Diagnostic workload only. No SceneTree, resource or rendering access here.
-		HANDLE events[] = { stop_event, cancel };
-		DWORD outcome = WaitForMultipleObjects(2, events, FALSE, duration);
+		Vector<AgentPlatform::WaitHandle> events = { AgentPlatform::event_handle(stop_event), AgentPlatform::event_handle(cancel) };
+		int outcome = AgentPlatform::wait(events, duration);
 		{
 			MutexLock lock(mutex);
 			Task &task = records[id];
-			if (task.state == "cancelling" || stopping || outcome == WAIT_OBJECT_0 || outcome == WAIT_OBJECT_0 + 1) {
+			if (task.state == "cancelling" || stopping || outcome == 0 || outcome == 1) {
 				task.state = "cancelled";
 			} else {
-				task.state = outcome == WAIT_TIMEOUT ? "succeeded" : "failed";
+				task.state = outcome == AgentPlatform::TIMED_OUT ? "succeeded" : "failed";
 			}
 			notify_locked();
 		}
@@ -147,14 +149,14 @@ Dictionary AgentTasks::call(const String &p_method, const Variant &p_params) {
 		}
 		Task task;
 		task.duration_ms = duration;
-		task.cancel_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+		task.cancel_event = AgentPlatform::create_event();
 		if (!task.cancel_event) {
 			return failure(-32603, "Cannot allocate task cancellation event.");
 		}
 		String id = "task-" + itos(next_id++);
 		records.insert(id, task);
 		pending.push_back(id);
-		SetEvent(work_event);
+		AgentPlatform::set_event(work_event);
 		result = snapshot_locked(id, task);
 	} else if (p_method == "tasks.stats") {
 		if (!params.is_empty()) {
@@ -187,7 +189,7 @@ Dictionary AgentTasks::call(const String &p_method, const Variant &p_params) {
 			if (!terminal(task->state)) {
 				return failure(-32013, "Only terminal tasks can be released.");
 			}
-			CloseHandle(task->cancel_event);
+			AgentPlatform::close_event(task->cancel_event);
 			records.erase(id);
 			result["released"] = true;
 		} else {
@@ -198,7 +200,7 @@ Dictionary AgentTasks::call(const String &p_method, const Variant &p_params) {
 					notify_locked();
 				} else {
 					task->state = "cancelling";
-					SetEvent(task->cancel_event);
+					AgentPlatform::set_event(task->cancel_event);
 				}
 			}
 			result = snapshot_locked(id, *task);
@@ -220,12 +222,12 @@ void AgentTasks::request_stop() {
 			notify_locked();
 		} else if (!terminal(entry.value.state)) {
 			entry.value.state = "cancelling";
-			SetEvent(entry.value.cancel_event);
+			AgentPlatform::set_event(entry.value.cancel_event);
 		}
 	}
 	pending.clear();
 	if (stop_event) {
-		SetEvent(stop_event);
+		AgentPlatform::set_event(stop_event);
 	}
 }
 
@@ -238,7 +240,7 @@ uint64_t AgentTasks::drain_notifications() {
 	MutexLock lock(mutex);
 	uint64_t count = notifications;
 	notifications = 0;
-	ResetEvent(completion_event);
+	AgentPlatform::reset_event(completion_event);
 	return count;
 }
 
@@ -252,11 +254,11 @@ void AgentTasks::finish() {
 AgentTasks::~AgentTasks() {
 	finish();
 	for (const KeyValue<String, Task> &entry : records) {
-		CloseHandle(entry.value.cancel_event);
+		AgentPlatform::close_event(entry.value.cancel_event);
 	}
-	for (HANDLE event : { work_event, stop_event, completion_event }) {
+	for (AgentPlatform::Event event : { work_event, stop_event, completion_event }) {
 		if (event) {
-			CloseHandle(event);
+			AgentPlatform::close_event(event);
 		}
 	}
 }

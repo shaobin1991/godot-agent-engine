@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  agent_tcp_windows.h                                                   */
+/*  agent_stdio_windows.h                                                 */
 /**************************************************************************/
 /*                         This file is part of:                          */
 /*                             GODOT ENGINE                               */
@@ -30,43 +30,49 @@
 
 #pragma once
 
-#include "core/object/ref_counted.h"
+#include "agent_stdio.h"
+
+#include "core/os/mutex.h"
+#include "core/os/thread.h"
 #include "core/templates/vector.h"
 
 #include <windows.h>
 
-#include <winsock2.h>
-
-class AgentTCPPeer : public RefCounted {
-	SOCKET socket = INVALID_SOCKET;
-	WSAEVENT event = WSA_INVALID_EVENT;
-	bool close_received = false;
-	bool write_blocked = false;
+class AgentStdioWindows : public AgentStdioBackend {
+	static constexpr int MAX_BUFFER = 65536;
+	Mutex mutex;
+	Thread reader;
+	Thread writer;
+	HANDLE input = nullptr;
+	HANDLE output = nullptr;
+	HANDLE reader_handle = nullptr;
+	HANDLE writer_handle = nullptr;
+	HANDLE reader_ready = nullptr;
+	HANDLE writer_ready = nullptr;
+	HANDLE reader_done = nullptr;
+	HANDLE writer_done = nullptr;
+	HANDLE io_event = nullptr;
+	HANDLE output_event = nullptr;
+	Vector<uint8_t> incoming;
+	Vector<uint8_t> outgoing;
+	int outstanding_output = 0;
+	bool read_stopping = false;
+	bool write_stopping = false;
+	bool eof = false;
+	bool failed = false;
+	static void read_entry(void *p_self);
+	static void write_entry(void *p_self);
+	void read_loop();
+	void write_loop();
+	static void cancel_and_join(Thread &p_thread, HANDLE p_native_thread, HANDLE p_done);
 
 public:
-	bool attach(SOCKET p_socket);
-	void poll();
-	bool is_connected() const { return socket != INVALID_SOCKET; }
-	bool is_write_blocked() const { return write_blocked; }
-	bool has_remote_close() const { return close_received; }
-	WSAEVENT get_event() const { return event; }
-	int get_available_bytes();
-	Error get_partial_data(uint8_t *p_buffer, int p_bytes, int &r_received);
-	Error put_partial_data(const uint8_t *p_buffer, int p_bytes, int &r_sent);
-	void disconnect_from_host();
-	~AgentTCPPeer();
-};
-
-class AgentTCPServer : public RefCounted {
-	SOCKET socket = INVALID_SOCKET;
-	WSAEVENT event = WSA_INVALID_EVENT;
-	bool winsock_started = false;
-
-public:
-	Error listen(int p_port);
-	void clear_events();
-	Ref<AgentTCPPeer> take_connection();
-	WSAEVENT get_event() const { return event; }
-	void stop();
-	~AgentTCPServer();
+	bool start() override;
+	AgentPlatform::WaitHandle get_event() const override { return { reinterpret_cast<intptr_t>(io_event) }; }
+	void drain_input(Vector<uint8_t> &r_bytes, bool &r_eof, bool &r_failed) override;
+	bool queue_output(const Vector<uint8_t> &p_bytes) override;
+	bool has_pending_output() override;
+	void stop_reading() override;
+	void finish() override;
+	~AgentStdioWindows() override;
 };

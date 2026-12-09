@@ -28,9 +28,13 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "agent_tcp_windows.h"
+#include "agent_tcp.h"
 
-bool AgentTCPPeer::attach(SOCKET p_socket) {
+#include <windows.h>
+
+#include <winsock2.h>
+
+bool AgentTCPPeer::attach(intptr_t p_socket) {
 	socket = p_socket;
 	event = WSACreateEvent();
 	if (event == WSA_INVALID_EVENT || WSAEventSelect(socket, event, FD_READ | FD_WRITE | FD_CLOSE) == SOCKET_ERROR) {
@@ -118,7 +122,7 @@ Error AgentTCPServer::listen(int p_port) {
 	if (WSAStartup(MAKEWORD(2, 2), &data) != 0) {
 		return FAILED;
 	}
-	winsock_started = true;
+	network_initialized = true;
 	socket = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
 	event = WSACreateEvent();
 	if (socket == INVALID_SOCKET || event == WSA_INVALID_EVENT) {
@@ -175,7 +179,14 @@ void AgentTCPServer::stop() {
 
 AgentTCPServer::~AgentTCPServer() {
 	stop();
-	if (winsock_started) {
+	if (network_initialized) {
 		WSACleanup();
 	}
+}
+
+AgentPlatform::WaitHandle AgentTCPPeer::get_event() const {
+	return { reinterpret_cast<intptr_t>(event) };
+}
+AgentPlatform::WaitHandle AgentTCPServer::get_event() const {
+	return { reinterpret_cast<intptr_t>(event) };
 }

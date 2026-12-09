@@ -2,25 +2,16 @@
 
 import hashlib
 import os
-import shutil
 from pathlib import Path
 
+from host_platform import copy_file as host_copy
 from worker_control import checkpoint
 
 CACHE_NAMES = {"uid_cache.bin", "global_script_class_cache.cfg", "scene_groups_cache.cfg"}
 
 
 def copy_file(source, destination):
-    if os.name == "nt":
-        from windows_copy import copy_file as native_copy
-
-        native_copy(source, destination)
-        return
-    with source.open("rb") as reader, destination.open("wb") as writer:
-        while chunk := reader.read(1024 * 1024):
-            checkpoint()
-            writer.write(chunk)
-    shutil.copystat(source, destination)
+    host_copy(source, destination)
 
 
 def digest(path):

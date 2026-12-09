@@ -9,6 +9,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from engine_workspace import EngineWorkspace, OwnedTemporaryDirectory
+from host_platform import engine_binary
 from paths import validate_preview
 from project_capabilities import require, require_offscreen
 from project_files import collect, copy_file, digest
@@ -18,7 +19,7 @@ from runtime_projects import ARTIFACTS, ROOT
 from trace_journal import journal
 from worker_control import JobCancelled, current_job, phase
 
-EDITOR = ROOT.parent / "bin/godot.windows.editor.x86_64.agent_editor.exe"
+EDITOR = engine_binary()
 OUTPUT = ARTIFACTS / "scene-sessions"
 
 

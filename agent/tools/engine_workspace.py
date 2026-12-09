@@ -8,6 +8,7 @@ import weakref
 from pathlib import Path
 
 from editor_docs import native_docs
+from host_platform import native_executable, process_backend, worker_environment
 from project_files import copy_file, digest
 from runtime_projects import ARTIFACTS
 
@@ -85,8 +86,9 @@ class OwnedTemporaryDirectory(tempfile.TemporaryDirectory[str]):
 
 class EngineWorkspace:
     def __init__(self, editor, parent=None):
+        process_backend()
         self.source = Path(editor).resolve(strict=True)
-        if not self.source.is_file() or self.source.name.endswith(".console.exe"):
+        if not self.source.is_file() or native_executable(self.source) != self.source:
             raise ValueError("Select the native editor executable, not its console launcher")
         self.source_sha256 = digest(self.source)
         boundary = worker_root()
@@ -106,19 +108,10 @@ class EngineWorkspace:
             (self.binary.parent / "_sc_").touch()
             self.docs = self.binary.parent / "editor_data/cache"
             self.editor_docs_seeded = native_docs.seed(self.docs, self.source_sha256)
-            for name in ["user-data", "user-cache", "temp"]:
-                (self.root / name).mkdir()
             self.probe_project = self.root / "probe"
             self.probe_project.mkdir()
             (self.probe_project / "project.godot").write_text("config_version=5\n", encoding="utf-8")
-            self.env = {
-                **os.environ,
-                "APPDATA": str(self.root / "user-data"),
-                "LOCALAPPDATA": str(self.root / "user-cache"),
-                "TEMP": str(self.root / "temp"),
-                "TMP": str(self.root / "temp"),
-                "GODOT_AGENT_OFFSCREEN": "1",
-            }
+            self.env = worker_environment(self.root)
         except BaseException:
             self.temporary.cleanup()
             raise

@@ -168,7 +168,7 @@ Dictionary AgentMainLoop::invoke(const String &name, const Variant &params) {
 		capabilities["background_tasks"] = "single-worker-diagnostics-only";
 		capabilities["objects"] = "owned-detached-Node-and-Node2D";
 		capabilities["event_driven"] = !polling_mode;
-		capabilities["loop_driver"] = polling_mode ? "godot-main-iteration" : (stdio_mode ? "windows-pipe-events" : "windows-network-events");
+		capabilities["loop_driver"] = polling_mode ? "godot-main-iteration" : AgentPlatform::loop_driver(stdio_mode);
 		capabilities["batch"] = true;
 		capabilities["max_batch"] = MAX_BATCH;
 		capabilities["max_clients"] = stdio_mode ? 1 : MAX_CLIENTS;
@@ -328,7 +328,7 @@ bool AgentMainLoop::process(double p_delta) {
 }
 
 void AgentMainLoop::wait_for_events() {
-	Vector<HANDLE> events;
+	Vector<AgentPlatform::WaitHandle> events;
 	uint64_t now = OS::get_singleton()->get_ticks_msec();
 	uint64_t next_deadline = shutting_down ? shutdown_deadline : 0;
 	events.push_back(tasks.get_completion_event());
@@ -364,35 +364,26 @@ void AgentMainLoop::wait_for_events() {
 	if (events.is_empty()) {
 		return;
 	}
-	DWORD timeout = INFINITE;
+	int64_t timeout = -1;
 	if (next_deadline) {
 		if (now >= next_deadline) {
 			return;
 		}
-		timeout = static_cast<DWORD>(next_deadline - now);
+		timeout = int64_t(next_deadline - now);
 	}
 	idle_waits++;
-	// Include the Windows message queue: engine initialization may create hidden windows.
-	DWORD result = MsgWaitForMultipleObjectsEx(events.size(), events.ptr(), timeout, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
-	if (result == WAIT_FAILED) {
+	int result = AgentPlatform::wait(events, timeout, true);
+	if (result == AgentPlatform::WAIT_ERROR) {
 		print_error("AgentMainLoop: event wait failed.");
 		OS::get_singleton()->set_exit_code(1);
 		finished = true;
 		return;
 	}
-	if (result != WAIT_TIMEOUT) {
+	if (result != AgentPlatform::TIMED_OUT) {
 		wakeups++;
 	}
-	if (result == WAIT_OBJECT_0 + events.size()) {
-		MSG message;
-		for (int i = 0; i < 64 && PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE); i++) {
-			if (message.message == WM_QUIT) {
-				finished = true;
-				return;
-			}
-			TranslateMessage(&message);
-			DispatchMessageW(&message);
-		}
+	if (result == AgentPlatform::QUIT) {
+		finished = true;
 	}
 }
 

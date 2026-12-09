@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Literal, cast
 
 from engine_jobs import prepare_preview as run_project_job
+from host_platform import engine_binary
 from job_scheduler import JobScheduler
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ImageContent, TextContent
@@ -33,7 +34,6 @@ from resource_batch import resource_path
 from resource_batch import transact as transact_resources
 from resource_batches import ResourceBatches
 from resource_transaction import publish as publish_resource
-from runtime_projects import ROOT
 from scene_sessions import SceneSessions
 from stdio_client import StdioClient
 from trace_journal import journal
@@ -173,7 +173,7 @@ def engine_publish_resource(
             resource,
             content,
             expected_sha256,
-            ROOT.parent / "bin/godot.windows.editor.x86_64.agent_editor.exe",
+            engine_binary(),
         ),
     )
 
@@ -193,9 +193,7 @@ def engine_resource_transaction(
     """
     return cast(
         dict[str, Any],
-        transact_resources(
-            project_path, changes, ROOT.parent / "bin/godot.windows.editor.x86_64.agent_editor.exe", package
-        ),
+        transact_resources(project_path, changes, engine_binary(), package),
     )
 
 
@@ -250,9 +248,7 @@ def engine_job_submit(
 
     def function():
         if kind == "resource_transaction":
-            return transact_resources(
-                project_path, changes, ROOT.parent / "bin/godot.windows.editor.x86_64.agent_editor.exe", package
-            )
+            return transact_resources(project_path, changes, engine_binary(), package)
         return run_project_job(project_path, scene, width, height, kind == "scene_preview", context)
 
     return cast(

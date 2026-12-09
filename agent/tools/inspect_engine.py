@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from host_platform import native_executable, process_options
 from runtime_projects import ARTIFACTS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,8 +73,7 @@ def requirements(value):
 def inspect(binary, needed, templates_dir=None):
     needed = requirements(needed)
     binary = Path(binary).resolve(strict=True)
-    if binary.name.endswith(".console.exe"):
-        binary = binary.with_name(binary.name.replace(".console.exe", ".exe")).resolve(strict=True)
+    binary = native_executable(binary).resolve(strict=True)
     digest = hashlib.sha256(binary.read_bytes()).hexdigest()
     artifact = ARTIFACTS / "preflight"
     artifact.mkdir(parents=True, exist_ok=True)
@@ -103,7 +103,7 @@ def inspect(binary, needed, templates_dir=None):
                 input=data,
                 capture_output=True,
                 timeout=45,
-                creationflags=subprocess.CREATE_NO_WINDOW,
+                **process_options(),
             )
 
         requests = [{"jsonrpc": "2.0", "id": 1, "method": "godot.engine_version"}]

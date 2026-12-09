@@ -4,7 +4,6 @@ import base64
 import errno
 import hashlib
 import json
-import msvcrt
 import os
 import re
 import shutil
@@ -15,6 +14,7 @@ from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 from engine_workspace import EngineWorkspace, OwnedTemporaryDirectory, worker_root
+from host_platform import lock_file
 from import_settings import deferred_gui_import
 from owned_process import run
 from project_files import collect, digest
@@ -100,15 +100,11 @@ def project_lease(project, *, wait=False):
     folder = STORE / key
     folder.mkdir(exist_ok=True)
     with (folder / "lease").open("a+b") as lease:
-        if not lease.tell():
-            lease.write(b"0")
-            lease.flush()
-        lease.seek(0)
         deadline = time.monotonic() + 30
         while True:
             checkpoint()
             try:
-                msvcrt.locking(lease.fileno(), msvcrt.LK_NBLCK, 1)
+                lock_file(lease)
                 break
             except OSError as error:
                 if not wait or error.errno not in {errno.EACCES, errno.EAGAIN} or time.monotonic() >= deadline:

@@ -9,12 +9,12 @@ import threading
 import time
 import uuid
 
+from host_platform import engine_binary
 from job_scheduler import TERMINAL
 from project_files import collect
 from resource_batch import project_lease, require_recovered, resource_path, transact, validate_changes
-from runtime_projects import ROOT
 
-EDITOR = ROOT.parent / "bin/godot.windows.editor.x86_64.agent_editor.exe"
+EDITOR = engine_binary()
 
 
 class ResourceBatches:

@@ -30,6 +30,8 @@
 
 #pragma once
 
+#include "agent_platform.h"
+
 #include "core/os/mutex.h"
 #include "core/os/thread.h"
 #include "core/string/ustring.h"
@@ -38,13 +40,11 @@
 #include "core/variant/dictionary.h"
 #include "core/variant/variant.h"
 
-#include <windows.h>
-
 class AgentTasks {
 	struct Task {
 		String state = "queued";
 		int duration_ms = 0;
-		HANDLE cancel_event = nullptr;
+		AgentPlatform::Event cancel_event = nullptr;
 	};
 	static constexpr int MAX_PENDING = 8;
 	static constexpr int MAX_RECORDS = 32;
@@ -56,9 +56,9 @@ class AgentTasks {
 	uint64_t notifications = 0;
 	bool stopping = false;
 	bool worker_exited = true;
-	HANDLE work_event = nullptr;
-	HANDLE stop_event = nullptr;
-	HANDLE completion_event = nullptr;
+	AgentPlatform::Event work_event = nullptr;
+	AgentPlatform::Event stop_event = nullptr;
+	AgentPlatform::Event completion_event = nullptr;
 
 	static void worker_entry(void *p_self);
 	void run();
@@ -72,7 +72,7 @@ public:
 	void request_stop();
 	void finish();
 	bool is_stopped();
-	HANDLE get_completion_event() const { return completion_event; }
+	AgentPlatform::WaitHandle get_completion_event() const { return AgentPlatform::event_handle(completion_event); }
 	uint64_t drain_notifications();
 	Dictionary call(const String &p_method, const Variant &p_params);
 	~AgentTasks();

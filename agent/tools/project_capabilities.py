@@ -4,7 +4,7 @@ import json
 
 from engine_workspace import EngineWorkspace
 from owned_process import run
-from verify_native import ROOT
+from runtime_projects import ROOT
 from visual_client import VISUAL_BINARY
 
 REQUIREMENTS = json.loads((ROOT / "api/project-requirements.json").read_text(encoding="utf-8"))

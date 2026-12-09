@@ -30,7 +30,7 @@
 
 #pragma once
 
-#include "agent_tcp_windows.h"
+#include "agent_tcp.h"
 
 #include "modules/websocket/websocket_peer.h"
 

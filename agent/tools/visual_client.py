@@ -10,12 +10,12 @@ import uuid
 from contextlib import ExitStack
 
 from engine_workspace import EngineWorkspace
+from host_platform import engine_binary
 from owned_process import OwnedProcess
-from paths import ENGINE_ROOT, VISUAL_PROJECT, ensure_visual_cache
-from runtime_projects import ARTIFACTS
-from verify_native import ROOT
+from paths import VISUAL_PROJECT, ensure_visual_cache
+from runtime_projects import ARTIFACTS, ROOT
 
-VISUAL_BINARY = ENGINE_ROOT / "bin/godot.windows.editor.x86_64.agent_editor.exe"
+VISUAL_BINARY = engine_binary()
 
 
 class VisualClient:

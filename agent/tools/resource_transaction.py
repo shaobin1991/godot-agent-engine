@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 import json
-import msvcrt
 import os
 import re
 import shutil
@@ -12,6 +11,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from host_platform import lock_file, worker_environment
+from owned_process import run as run_owned
 from project_files import collect, digest
 from resource_batch import project_lease, require_recovered
 from runtime_projects import ARTIFACTS, ROOT
@@ -63,11 +64,7 @@ def _publish(project, resource, content, expected_sha256, editor) -> dict[str, A
     lock_dir = output / "locks"
     lock_dir.mkdir(exist_ok=True)
     with (lock_dir / (key + ".lock")).open("a+b") as lease:
-        if lease.tell() == 0:
-            lease.write(b"0")
-            lease.flush()
-        lease.seek(0)
-        msvcrt.locking(lease.fileno(), msvcrt.LK_NBLCK, 1)
+        lock_file(lease)
         if digest(target) != expected_sha256:
             raise RuntimeError("Resource changed; read its current hash before retrying")
         files = collect(project)
@@ -101,7 +98,7 @@ def _publish(project, resource, content, expected_sha256, editor) -> dict[str, A
             )
             try:
                 journal.emit("validate")
-                result = subprocess.run(
+                result = run_owned(
                     [
                         str(editor),
                         "--headless",
@@ -111,14 +108,8 @@ def _publish(project, resource, content, expected_sha256, editor) -> dict[str, A
                         str(ROOT / "workers/resource_validate.gd"),
                     ],
                     input=(json.dumps(request) + "\n").encode(),
-                    capture_output=True,
                     timeout=60,
-                    env={
-                        **os.environ,
-                        "APPDATA": str(workspace / "user-data"),
-                        "LOCALAPPDATA": str(workspace / "user-cache"),
-                    },
-                    creationflags=subprocess.CREATE_NO_WINDOW,
+                    env=worker_environment(workspace),
                 )
             except subprocess.TimeoutExpired as error:
                 (output / (workspace.name + ".log")).write_bytes((error.stdout or b"") + (error.stderr or b""))
