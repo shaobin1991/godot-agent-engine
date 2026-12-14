@@ -62,6 +62,8 @@ public:
 	};
 
 	virtual void initialize();
+	// Opt-in for a headless service that owns its wait and dispatch cycle.
+	virtual bool is_service_loop() const { return false; }
 	virtual void iteration_prepare() {}
 	virtual bool physics_process(double p_time);
 	virtual void iteration_end() {}

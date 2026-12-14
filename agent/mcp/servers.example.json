@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "godot-agent": {
+      "command": "node",
+      "args": [
+        "C:/path/to/godot-agent-mcp/build/index.js"
+      ],
+      "env": {
+        "GODOT_PATH": "C:/path/to/godot-agent-engine/bin/godot.windows.editor.x86_64.agent_editor.exe",
+        "GODOT_AGENT_ROOT": "C:/path/to/godot-agent-engine"
+      }
+    }
+  }
+}

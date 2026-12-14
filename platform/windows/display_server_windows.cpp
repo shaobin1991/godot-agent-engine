@@ -56,6 +56,8 @@
 #include "servers/rendering/dummy/rasterizer_dummy.h"
 #include "servers/rendering/renderer_rd/renderer_compositor_rd.h"
 
+#include "modules/agent_runtime/agent_offscreen_windows.h"
+
 #ifdef SDL_ENABLED
 #include "drivers/sdl/joypad_sdl.h"
 #endif
@@ -82,6 +84,22 @@
 #include <shobjidl.h>
 #include <wbemcli.h>
 #include <windns.h> // For QWORD.
+
+// Offscreen workers retain a native drawable, but must never show or activate it.
+static BOOL _agent_show_window(HWND p_window, int p_command) {
+	if (AgentOffscreenWindows::enabled() && p_command != SW_HIDE) {
+		return FALSE;
+	}
+	return ShowWindow(p_window, p_command);
+}
+
+static BOOL _agent_set_foreground_window(HWND p_window) {
+	return AgentOffscreenWindows::enabled() ? FALSE : SetForegroundWindow(p_window);
+}
+
+static HWND _agent_set_focus(HWND p_window) {
+	return AgentOffscreenWindows::enabled() ? nullptr : SetFocus(p_window);
+}
 
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
@@ -253,6 +271,10 @@ Vector2i DisplayServerWindows::_get_screen_expand_offset(int p_screen) const {
 }
 
 void DisplayServerWindows::_set_mouse_mode_impl(DisplayServerEnums::MouseMode p_mode) {
+	if (AgentOffscreenWindows::enabled()) {
+		return;
+	}
+
 	if (p_mode == DisplayServerEnums::MOUSE_MODE_HIDDEN || p_mode == DisplayServerEnums::MOUSE_MODE_CAPTURED || p_mode == DisplayServerEnums::MOUSE_MODE_CONFINED_HIDDEN) {
 		// Hide cursor before moving.
 		if (hCursor == nullptr) {
@@ -873,6 +895,10 @@ void DisplayServerWindows::_thread_fd_monitor(void *p_ud) {
 }
 
 Error DisplayServerWindows::_file_dialog_with_options_show(const String &p_title, const String &p_current_directory, const String &p_root, const String &p_filename, bool p_show_hidden, DisplayServerEnums::FileDialogMode p_mode, const Vector<String> &p_filters, const TypedArray<Dictionary> &p_options, const Callable &p_callback, bool p_options_in_cb, DisplayServerEnums::WindowID p_window_id) {
+	if (AgentOffscreenWindows::enabled()) {
+		return ERR_UNAVAILABLE;
+	}
+
 	_THREAD_SAFE_METHOD_
 
 	ERR_FAIL_INDEX_V(int(p_mode), DisplayServerEnums::FILE_DIALOG_MODE_SAVE_MAX, FAILED);
@@ -978,6 +1004,10 @@ void DisplayServerWindows::_mouse_update_mode() {
 }
 
 void DisplayServerWindows::mouse_set_mode(DisplayServerEnums::MouseMode p_mode) {
+	if (AgentOffscreenWindows::enabled()) {
+		return;
+	}
+
 	ERR_FAIL_INDEX(p_mode, DisplayServerEnums::MouseMode::MOUSE_MODE_MAX);
 	if (p_mode == mouse_mode_base) {
 		return;
@@ -1016,6 +1046,10 @@ bool DisplayServerWindows::mouse_is_mode_override_enabled() const {
 }
 
 void DisplayServerWindows::warp_mouse(const Point2i &p_position) {
+	if (AgentOffscreenWindows::enabled()) {
+		return;
+	}
+
 	_THREAD_SAFE_METHOD_
 
 	DisplayServerEnums::WindowID window_id = _get_focused_window_or_popup();
@@ -1956,21 +1990,21 @@ void DisplayServerWindows::show_window(DisplayServerEnums::WindowID p_id) {
 	wd.initialized = true;
 
 	if (wd.maximized) {
-		ShowWindow(wd.hWnd, SW_SHOWMAXIMIZED);
-		SetForegroundWindow(wd.hWnd); // Slightly higher priority.
-		SetFocus(wd.hWnd); // Set keyboard focus.
+		_agent_show_window(wd.hWnd, SW_SHOWMAXIMIZED);
+		_agent_set_foreground_window(wd.hWnd); // Slightly higher priority.
+		_agent_set_focus(wd.hWnd); // Set keyboard focus.
 	} else if (wd.minimized) {
-		ShowWindow(wd.hWnd, SW_SHOWMINIMIZED);
+		_agent_show_window(wd.hWnd, SW_SHOWMINIMIZED);
 	} else if (wd.no_focus) {
 		// https://docs.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow
-		ShowWindow(wd.hWnd, SW_SHOWNA);
+		_agent_show_window(wd.hWnd, SW_SHOWNA);
 	} else if (wd.is_popup) {
-		ShowWindow(wd.hWnd, SW_SHOWNA);
-		SetFocus(wd.hWnd); // Set keyboard focus.
+		_agent_show_window(wd.hWnd, SW_SHOWNA);
+		_agent_set_focus(wd.hWnd); // Set keyboard focus.
 	} else {
-		ShowWindow(wd.hWnd, SW_SHOW);
-		SetForegroundWindow(wd.hWnd); // Slightly higher priority.
-		SetFocus(wd.hWnd); // Set keyboard focus.
+		_agent_show_window(wd.hWnd, SW_SHOW);
+		_agent_set_foreground_window(wd.hWnd); // Slightly higher priority.
+		_agent_set_focus(wd.hWnd); // Set keyboard focus.
 	}
 	if (_is_always_on_top_recursive(p_id)) {
 		SetWindowPos(wd.hWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | ((wd.no_focus || wd.is_popup) ? SWP_NOACTIVATE : 0));
@@ -2283,9 +2317,9 @@ void DisplayServerWindows::window_set_current_screen(int p_screen, DisplayServer
 		Size2 size = screen_get_size(p_screen);
 		Vector2i off = (wd.multiwindow_fs || (!wd.fullscreen && wd.borderless && wd.maximized)) ? _get_screen_expand_offset(p_screen) : Vector2i();
 
-		ShowWindow(wd.hWnd, SW_RESTORE);
+		_agent_show_window(wd.hWnd, SW_RESTORE);
 		MoveWindow(wd.hWnd, pos.x, pos.y, size.width + off.x, size.height + off.y, TRUE);
-		ShowWindow(wd.hWnd, SW_MAXIMIZE);
+		_agent_show_window(wd.hWnd, SW_MAXIMIZE);
 	} else {
 		Rect2i srect = screen_get_usable_rect(p_screen);
 		Point2i wpos = window_get_position(p_window) - screen_get_position(window_get_current_screen(p_window));
@@ -2638,6 +2672,11 @@ void DisplayServerWindows::_get_window_style(bool p_main_window, bool p_initiali
 	if (p_no_redirection_bitmap) {
 		r_style_ex |= WS_EX_NOREDIRECTIONBITMAP;
 	}
+	if (AgentOffscreenWindows::enabled()) {
+		r_style &= ~(WS_VISIBLE | WS_MINIMIZE | WS_MAXIMIZE);
+		r_style_ex &= ~(WS_EX_APPWINDOW | WS_EX_TOPMOST);
+		r_style_ex |= WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+	}
 }
 
 void DisplayServerWindows::_update_window_style(DisplayServerEnums::WindowID p_window, bool p_repaint) {
@@ -2688,6 +2727,10 @@ void DisplayServerWindows::_update_window_style(DisplayServerEnums::WindowID p_w
 }
 
 void DisplayServerWindows::window_set_mode(DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::WindowID p_window) {
+	if (AgentOffscreenWindows::enabled()) {
+		p_mode = DisplayServerEnums::WINDOW_MODE_WINDOWED;
+	}
+
 	_THREAD_SAFE_METHOD_
 
 	ERR_FAIL_COND(!windows.has(p_window));
@@ -2731,7 +2774,7 @@ void DisplayServerWindows::window_set_mode(DisplayServerEnums::WindowMode p_mode
 			rect.bottom = wd.height;
 		}
 
-		ShowWindow(wd.hWnd, SW_RESTORE);
+		_agent_show_window(wd.hWnd, SW_RESTORE);
 		MoveWindow(wd.hWnd, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE);
 
 		if (restore_mouse_trails > 1) {
@@ -2751,18 +2794,18 @@ void DisplayServerWindows::window_set_mode(DisplayServerEnums::WindowMode p_mode
 			rect.bottom = wd.height;
 		}
 
-		ShowWindow(wd.hWnd, SW_RESTORE);
+		_agent_show_window(wd.hWnd, SW_RESTORE);
 		MoveWindow(wd.hWnd, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE);
 	}
 
 	if (p_mode == DisplayServerEnums::WINDOW_MODE_WINDOWED) {
-		ShowWindow(wd.hWnd, SW_NORMAL);
+		_agent_show_window(wd.hWnd, SW_NORMAL);
 		wd.maximized = false;
 		wd.minimized = false;
 	}
 
 	if (p_mode == DisplayServerEnums::WINDOW_MODE_MAXIMIZED && !wd.borderless) {
-		ShowWindow(wd.hWnd, SW_MAXIMIZE);
+		_agent_show_window(wd.hWnd, SW_MAXIMIZE);
 		wd.maximized = true;
 		wd.minimized = false;
 	}
@@ -2773,7 +2816,7 @@ void DisplayServerWindows::window_set_mode(DisplayServerEnums::WindowMode p_mode
 			GetWindowRect(wd.hWnd, &wd.pre_fs_rect);
 			wd.pre_fs_valid = true;
 		}
-		ShowWindow(wd.hWnd, SW_NORMAL);
+		_agent_show_window(wd.hWnd, SW_NORMAL);
 		wd.maximized = true;
 		wd.minimized = false;
 
@@ -2785,7 +2828,7 @@ void DisplayServerWindows::window_set_mode(DisplayServerEnums::WindowMode p_mode
 	}
 
 	if (p_mode == DisplayServerEnums::WINDOW_MODE_MINIMIZED) {
-		ShowWindow(wd.hWnd, SW_MINIMIZE);
+		_agent_show_window(wd.hWnd, SW_MINIMIZE);
 		wd.maximized = false;
 		wd.minimized = true;
 		wd.was_fullscreen_pre_min = was_fullscreen;
@@ -2800,7 +2843,7 @@ void DisplayServerWindows::window_set_mode(DisplayServerEnums::WindowMode p_mode
 
 	if ((p_mode == DisplayServerEnums::WINDOW_MODE_FULLSCREEN || p_mode == DisplayServerEnums::WINDOW_MODE_EXCLUSIVE_FULLSCREEN) && !wd.fullscreen) {
 		if (wd.minimized || wd.maximized) {
-			ShowWindow(wd.hWnd, SW_RESTORE);
+			_agent_show_window(wd.hWnd, SW_RESTORE);
 		}
 
 		// Save previous maximized stare.
@@ -2895,7 +2938,7 @@ void DisplayServerWindows::window_set_flag(DisplayServerEnums::WindowFlags p_fla
 			}
 			_update_window_mouse_passthrough(p_window);
 			_update_window_style(p_window);
-			ShowWindow(wd.hWnd, (wd.no_focus || wd.is_popup) ? SW_SHOWNOACTIVATE : SW_SHOW); // Show the window.
+			_agent_show_window(wd.hWnd, (wd.no_focus || wd.is_popup) ? SW_SHOWNOACTIVATE : SW_SHOW); // Show the window.
 		} break;
 		case DisplayServerEnums::WINDOW_FLAG_ALWAYS_ON_TOP: {
 			ERR_FAIL_COND_MSG(wd.transient_parent != DisplayServerEnums::INVALID_WINDOW_ID && p_enabled, "Transient windows can't become on top.");
@@ -3103,7 +3146,7 @@ void DisplayServerWindows::window_move_to_foreground(DisplayServerEnums::WindowI
 	WindowData &wd = windows[p_window];
 
 	if (!wd.no_focus && !wd.is_popup) {
-		SetForegroundWindow(wd.hWnd);
+		_agent_set_foreground_window(wd.hWnd);
 	}
 }
 
@@ -3635,16 +3678,16 @@ Error DisplayServerWindows::embed_process(DisplayServerEnums::WindowID p_window,
 
 	if (ep->is_visible != p_visible) {
 		if (p_visible) {
-			ShowWindow(ep->window_handle, SW_SHOWNA);
+			_agent_show_window(ep->window_handle, SW_SHOWNA);
 		} else {
-			ShowWindow(ep->window_handle, SW_HIDE);
+			_agent_show_window(ep->window_handle, SW_HIDE);
 		}
 		ep->is_visible = p_visible;
 	}
 
 	if (p_grab_focus) {
-		SetForegroundWindow(ep->window_handle);
-		SetFocus(ep->window_handle);
+		_agent_set_foreground_window(ep->window_handle);
+		_agent_set_focus(ep->window_handle);
 	}
 
 	return OK;
@@ -3707,7 +3750,7 @@ Error DisplayServerWindows::remove_embedded_process(ProcessID p_pid) {
 	DestroyWindow(hWnd);
 	UnregisterClassW(L"Engine temp window", GetModuleHandle(nullptr));
 
-	SetForegroundWindow(ep->parent_window_handle);
+	_agent_set_foreground_window(ep->parent_window_handle);
 
 	embedded_processes.erase(p_pid);
 	memdelete(ep);
@@ -3739,6 +3782,10 @@ static HRESULT CALLBACK win32_task_dialog_callback(HWND hwnd, UINT msg, WPARAM w
 }
 
 Error DisplayServerWindows::dialog_show(String p_title, String p_description, Vector<String> p_buttons, const Callable &p_callback) {
+	if (AgentOffscreenWindows::enabled()) {
+		return ERR_UNAVAILABLE;
+	}
+
 	_THREAD_SAFE_METHOD_
 
 	TASKDIALOGCONFIG config;
@@ -3910,6 +3957,10 @@ static INT_PTR CALLBACK input_text_dialog_proc(HWND hWnd, UINT code, WPARAM wPar
 }
 
 Error DisplayServerWindows::dialog_input_text(String p_title, String p_description, String p_partial, const Callable &p_callback) {
+	if (AgentOffscreenWindows::enabled()) {
+		return ERR_UNAVAILABLE;
+	}
+
 #pragma pack(push, 1)
 
 	// NOTE: Use default/placeholder coordinates here. Windows uses its own coordinate system
@@ -5684,7 +5735,7 @@ LRESULT DisplayServerWindows::WndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARA
 			// When embedded, the window is a child of the parent and is not activated
 			// by default because it lacks native controls.
 			if (windows[window_id].parent_hwnd) {
-				SetFocus(windows[window_id].hWnd);
+				_agent_set_focus(windows[window_id].hWnd);
 				return MA_ACTIVATE;
 			}
 		} break;
@@ -6939,7 +6990,7 @@ void DisplayServerWindows::_process_activate_event(DisplayServerEnums::WindowID 
 		last_focused_window = p_window_id;
 		_set_mouse_mode_impl(mouse_mode);
 		if (!IsIconic(wd.hWnd)) {
-			SetFocus(wd.hWnd);
+			_agent_set_focus(wd.hWnd);
 		}
 		wd.window_focused = true;
 		AccessibilityServer::get_singleton()->set_window_focused(p_window_id, true);
@@ -7173,6 +7224,10 @@ void DisplayServerWindows::_update_tablet_ctx(const String &p_old_driver, const 
 }
 
 Error DisplayServerWindows::_create_window(DisplayServerEnums::WindowID p_window_id, DisplayServerEnums::WindowMode p_mode, uint32_t p_flags, const Rect2i &p_rect, bool p_exclusive, DisplayServerEnums::WindowID p_transient_parent, HWND p_parent_hwnd, bool p_no_redirection_bitmap) {
+	if (AgentOffscreenWindows::enabled()) {
+		p_mode = DisplayServerEnums::WINDOW_MODE_WINDOWED;
+	}
+
 	DWORD dwExStyle;
 	DWORD dwStyle;
 
@@ -7785,6 +7840,11 @@ void DisplayServerWindows::tablet_set_current_driver(const String &p_driver) {
 }
 
 DisplayServerWindows::DisplayServerWindows(const String &p_rendering_driver, DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Vector2i *p_position, const Vector2i &p_resolution, int p_screen, DisplayServerEnums::Context p_context, int64_t p_parent_window, Error &r_error) {
+	if (AgentOffscreenWindows::enabled()) {
+		p_mode = DisplayServerEnums::WINDOW_MODE_WINDOWED;
+		p_parent_window = 0;
+	}
+
 	KeyMappingWindows::initialize();
 
 	tested_drivers.clear();

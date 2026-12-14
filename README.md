@@ -1,76 +1,104 @@
-# Godot Engine
+# Godot Agent Engine
 
-<p align="center">
-  <a href="https://godotengine.org">
-    <img src="misc/logo/logo_outlined.svg" width="400" alt="Godot Engine logo">
-  </a>
-</p>
+English | [简体中文](README.zh.md)
 
-## 2D and 3D cross-platform game engine
+**A Godot-based AI-native game engine that gives AI agents broader engine capabilities and makes game development and verification more efficient.**
 
-**[Godot Engine](https://godotengine.org) is a feature-packed, cross-platform
-game engine to create 2D and 3D games from a unified interface.** It provides a
-comprehensive set of [common tools](https://godotengine.org/features), so that
-users can focus on making games without having to reinvent the wheel. Games can
-be exported with one click to a number of platforms, including the major desktop
-platforms (Linux, macOS, Windows), mobile platforms (Android, iOS), as well as
-Web-based platforms and [consoles](https://godotengine.org/consoles).
+[Quick start](#start) · [Documentation](agent/docs/README.md) · [Build from source](agent/README.md) · [Benchmarks](agent/docs/benchmarks.md)
 
-## Free, open source and community-driven
+[Contributing](agent/docs/contributing.md) · [Release notes](agent/release/NOTES.md) · [MIT license](LICENSE.txt) · [Third-party notices](COPYRIGHT.txt)
 
-Godot is completely free and open source under the very permissive [MIT license](https://godotengine.org/license).
-No strings attached, no royalties, nothing. The users' games are theirs, down
-to the last line of engine code. Godot's development is fully independent and
-community-driven, empowering users to help shape their engine to match their
-expectations. It is supported by the [Godot Foundation](https://godot.foundation/)
-not-for-profit.
+## Broader engine capabilities
 
-Before being open sourced in [February 2014](https://github.com/godotengine/godot/commit/0b806ee0fc9097fa7bda7ac0109191c9c5e0a1ac),
-Godot had been developed by [Juan Linietsky](https://github.com/reduz) and
-[Ariel Manzur](https://github.com/punto-) for several years as an in-house
-engine, used to publish several work-for-hire titles.
+Built on Godot 4.7.2, Godot Agent Engine retains the full graphical editor. One MCP connection reuses Godot Agent MCP's project-editing tools and adds scene, resource and runtime workflows. Engine changes focus on capabilities ordinary MCP calls cannot control: complete engine iterations, physics-frame stepping, runtime-state restoration and offscreen capture. Developers can keep working in the editor while an agent runs an isolated project copy in a worker process and controls it through tools, without operating the desktop UI.
 
-![Screenshot of a 3D scene in the Godot Engine editor](https://raw.githubusercontent.com/godotengine/godot-design/master/screenshots/editor_tps_demo_1920x1080.jpg)
+**Trace a scene file through to its rendered result.** An agent can inspect node inheritance and property overrides, read runtime node state and UI layout, then compare them with the rendered image from the same frame to locate whether a problem comes from resource settings, runtime logic or layout.
 
-## Getting the engine
+**Turn a single run into a repeatable test.** An agent can inject input, control physics, save a scene snapshot and try different actions from the same starting point. Development builds can also record frames at fixed intervals to inspect changes over time.
 
-### Binary downloads
+**Take resource changes through validation and publication.** An agent can schedule resource imports, scene previews and packaging as dependent jobs. Before writing changes back, the engine checks resource dependencies and source revisions, with recovery for interrupted transactions. Developers can follow one trace across phases to inspect timings and runtime errors.
 
-Official binaries for the Godot editor and the export templates can be found
-[on the Godot website](https://godotengine.org/download).
+### Runtime control and visual feedback
 
-### Compiling from source
+| Capability | Implementation and result |
+| --- | --- |
+| [Exact stepping and input](agent/docs/sessions.md) | Native `AgentSceneTree` waits between complete engine iterations. Action, mouse and wheel events are delivered before the next step; queries and captures while paused do not advance physics. |
+| [Offscreen rendering and layout inspection](agent/docs/visual.md) | Read properties, Control layout and actual pixels from the same frame. Capture the full viewport, a region or a selected Control. |
+| [State snapshots and rollback](agent/docs/snapshots.md) | Restore the node graph, declared properties, shared resource relationships, action input and rigid body motion; Timer countdown and pause state are also supported. |
+| [Scene queries and property sources](agent/docs/modules.md) | Inspect runtime nodes and parent layout, and read inherited scenes and instance overrides from saved sources. Development builds can filter by type, group and name. |
 
-[See the official docs](https://docs.godotengine.org/en/latest/engine_details/development/compiling)
-for compilation instructions for every supported platform.
+### Project isolation and resource management
 
-## Community and contributing
+| Capability | Implementation and result |
+| --- | --- |
+| [Isolated runtime](agent/docs/sessions.md) | Each session uses a separate project copy, user data and cache. |
+| [Resource transactions and packaging](agent/docs/resources.md) | Validate up to eight changes per batch, preserve existing resource UIDs and recover interrupted writes. Declared dependencies can be packed into a PCK, then mounted and checked in a separate engine process. |
 
-Godot is not only an engine but an ever-growing community of users and engine
-developers. The main community channels are listed [on the homepage](https://godotengine.org/community).
+### Interfaces and diagnostics
 
-The best way to get in touch with the core engine developers is to join the
-[Godot Contributors Chat](https://chat.godotengine.org).
+- **[Unified MCP entry](agent/docs/mcp.md):** One service exposes 17 project tools and 15 runtime tools. Nine diagnostic tools are available as an opt-in profile.
+- **[Native communication](agent/docs/architecture.md):** MCP remains the only client-facing entry; the optional native diagnostic process is an internal component, not a second MCP server. It exposes the same JSON-RPC 2.0 methods over STDIO, TCP and WebSocket, and waits for events while idle.
+- **[API binding generation](agent/tools/generate_bindings.py):** Generate wrappers and interface descriptions from ClassDB signatures and an allowlist. Development builds cover ten read-only methods for class inheritance, instantiability, methods and signals.
+- **[Call tracing](agent/docs/modules.md):** Reuse a `trace_id` across calls and inspect phase timings through `engine_trace_events`, alongside runtime errors in session logs.
 
-To get started contributing to the project, see the [contributing guide](CONTRIBUTING.md).
-This document also includes guidelines for reporting bugs.
+[Source changes from upstream Godot](agent/docs/changes.md) · [Validation methods](agent/docs/validation.md)
 
-## Documentation and demos
+## More efficient development and verification
 
-The official documentation is hosted on [Read the Docs](https://docs.godotengine.org).
-It is maintained by the Godot community in its own [GitHub repository](https://github.com/godotengine/godot-docs).
+Queries and aggregation stay inside Godot to reduce MCP round trips and repeated data transfer. Import reuse and job scheduling reduce repeated work and improve throughput for independent tasks. The measurements below are documented experiments; see [benchmarks](agent/docs/benchmarks.md) for environments, samples and limitations.
 
-The [class reference](https://docs.godotengine.org/en/latest/classes/)
-is also accessible from the Godot editor.
+| Workload | Baseline | Optimized | Measured change |
+| --- | --- | --- | --- |
+| Count enemies among 100 child nodes | Page through nodes: 4 calls, 14,748 bytes, 44.32 ms | Count in Godot: 1 call, 292 bytes, 10.67 ms | 98% less response text; 76% lower median latency |
+| Count four filters | Separate queries: 4 calls, 1,166 bytes, 44.86 ms | One engine traversal: 1 call, 279 bytes, 10.88 ms | 75% fewer calls |
+| Recheck an unchanged image | 2 calls, transfer a 717-byte PNG, 42.20 ms | 1 call, no repeated image payload, 20.29 ms | Current state still returns with image metadata |
+| Reuse an unchanged project import | Full import: 18.11 s | Cache hit: 10.10 s | 44% less opening time |
+| Import independent project copies | Serial: 0.096 jobs/s | Two workers: 0.161 jobs/s | 1.67× throughput |
 
-We also maintain official demos in their own [GitHub repository](https://github.com/godotengine/godot-demo-projects)
-as well as a list of [awesome Godot community resources](https://github.com/godotengine/awesome-godot).
+The first three measurements are controlled scene checks from a Windows x64 development build; the last two are from Godot Agent Engine 0.1.0. They measure specific workflows and do not imply that every operation is faster. In the ordinary add-node-and-save comparison, median times were 632 ms with stock Godot and upstream MCP and 624 ms with this project; the ranges overlap, so this does not establish a general speedup for editing.
 
-There are also a number of other
-[learning resources](https://docs.godotengine.org/en/latest/community/tutorials.html)
-provided by the community, such as text and video tutorials, demos, etc.
-Consult the [community channels](https://godotengine.org/community)
-for more information.
+The scheduler runs up to two workers at once. Dependencies and conflicting writes are queued; operations within one scene remain sequential. Resource imports, previews and packaging run concurrently only when task dependencies allow it.
 
-[![Code Triagers Badge](https://www.codetriage.com/godotengine/godot/badges/users.svg)](https://www.codetriage.com/godotengine/godot)
-[![Translate on Weblate](https://hosted.weblate.org/widgets/godot-engine/-/godot/svg-badge.svg)](https://hosted.weblate.org/engage/godot-engine/?utm_source=widget)
+<a id="start"></a>
+
+## Quick start
+
+The runtime package includes the Godot editor and Godot Agent MCP. Install Python 3.12 and Node.js 20+, extract the package to a writable directory and run the matching verification command from its root.
+
+**[Windows x64 · ZIP](agent/release/README.md)** requires Python Launcher and an OpenGL driver. Python dependencies install offline.
+
+```powershell
+.\setup-release.bat --verify
+```
+
+**[Linux x64 · tar.gz development package](agent/docs/linux.md)** requires npm, Python venv, Xvfb, xauth and OpenGL dependencies. First-time setup needs network access.
+
+```bash
+python3.12 agent/tools/setup_linux.py --verify
+```
+
+### Connect an MCP client
+
+1. Find the generated configuration under `agent/artifacts/`. On Windows, use `release/mcp-servers.json` or `release/codex-mcp.toml`; on Linux, use `linux/mcp-servers.json`.
+2. Merge the `godot-agent` entry into the client configuration and reload it.
+3. Call `get_godot_version` to check the editor, then call `engine_session_control` with `{"operation":"list"}`. With no active sessions, the result should contain `"sessions": []`.
+
+**Run trusted projects only.** Runtime sessions use isolated copies; project editing tools modify the selected project directly.
+
+## Compatibility and limits
+
+- **Windows x64:** Editor, runtime service and ZIP installer are available. Captures use a hidden OpenGL window and still require a graphics session.
+- **Linux x64:** The development tar.gz was verified on Ubuntu 24.04 x86_64 under WSL 1 with Xvfb and Mesa llvmpipe; it runs without a desktop. Native desktop GPU rendering and Wayland have not been verified.
+- **macOS and other architectures:** No verified runtime package is available. See [platform support and replay checks](agent/docs/platforms.md).
+- **Runtime:** Logic-only `--headless` sessions return no image. Snapshots restore declared state only. See [scene sessions](agent/docs/sessions.md).
+- **Package:** The editor is unsigned and excludes the .NET editor and game export templates. See [build options](agent/README.md).
+
+## Contributing
+
+File reproducible issues or proposals in the repository that owns the component. [Contributing](agent/docs/contributing.md) · [Release notes](agent/release/NOTES.md)
+
+## License
+
+This project is based on [Godot Engine](https://github.com/godotengine/godot) and retains its [license](LICENSE.txt) and [third-party notices](COPYRIGHT.txt). The Agent layer license is in [agent/LICENSE](agent/LICENSE); the upstream version and commit are recorded in [agent/baseline.json](agent/baseline.json).
+
+This is an independently maintained project and is not affiliated with the Godot Foundation.

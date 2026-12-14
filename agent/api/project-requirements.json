@@ -1,0 +1,5 @@
+{
+  "Control": "core UI",
+  "Node2D": "core 2D scenes",
+  "CompressedTexture2D": "core textures"
+}

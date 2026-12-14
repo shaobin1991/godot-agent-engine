@@ -1,5 +1,5 @@
-name: Bug report
-description: Report a bug in Godot
+name: General Godot bug
+description: For issues also reproducible with stock Godot. Use the Agent template for fork-specific issues.
 
 body:
   - type: markdown

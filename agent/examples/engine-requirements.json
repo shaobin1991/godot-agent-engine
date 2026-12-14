@@ -1,0 +1,12 @@
+{
+  "classes": [
+    "Node2D",
+    "Node3D",
+    "RigidBody2D",
+    "RigidBody3D"
+  ],
+  "physics": [
+    "2d",
+    "3d"
+  ]
+}

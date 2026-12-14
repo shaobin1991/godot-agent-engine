@@ -1003,6 +1003,12 @@ void OS_LinuxBSD::run() {
 			joypad_sdl->process_events();
 		}
 #endif
+		if (main_loop->is_service_loop()) {
+			if (main_loop->process(0.0)) {
+				break;
+			}
+			continue;
+		}
 		if (Main::iteration()) {
 			break;
 		}

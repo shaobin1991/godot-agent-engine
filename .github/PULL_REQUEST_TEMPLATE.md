@@ -1,18 +1,15 @@
-<!--
-Please target the `master` branch. We will take care of backporting relevant fixes to older versions.
+## Problem and related issue
 
-Before submitting, please read our checklist for contributors:
-https://contributing.godotengine.org/en/latest/engine/introduction.html#checklist-for-new-contributors
+## Changes and compatibility
 
-Use of AI must be disclosed and should include a description of how it was used.
--->
+<!-- Mention any paired version requirement. Explain why a native change is necessary if applicable. -->
 
-## What problem(s) does this PR solve?
+## Verification
 
-- Closes #
+<!-- List commands, tested versions, results and untested cases. -->
 
-## Additional information
+## Documentation and attribution
 
-<!--
-Provide additional information and explanation of your PR, including areas that you are uncertain of or require special attention from reviewers. For examples, please read our pull request guidelines: https://contributing.godotengine.org/en/latest/pull_requests/pull_request_guidelines.html#explain-your-contributions
--->
+<!-- Link updated English and Chinese guides and identify new third-party material. -->
+
+<!-- Disclose use of AI and describe how it was used. -->

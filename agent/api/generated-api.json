@@ -1,0 +1,175 @@
+{
+  "bindings_ready": true,
+  "engine_version": "4.7.2.stable",
+  "methods": [
+    {
+      "arguments": [
+        {
+          "name": "class",
+          "type": "StringName"
+        }
+      ],
+      "class": "ClassDB",
+      "method": "can_instantiate",
+      "method_hash": 2619796661,
+      "return_type": "bool",
+      "rpc": "godot.can_instantiate",
+      "singleton": "ClassDB",
+      "static": false,
+      "vararg": false
+    },
+    {
+      "arguments": [
+        {
+          "name": "class",
+          "type": "StringName"
+        }
+      ],
+      "class": "ClassDB",
+      "method": "class_exists",
+      "method_hash": 2619796661,
+      "return_type": "bool",
+      "rpc": "godot.class_exists",
+      "singleton": "ClassDB",
+      "static": false,
+      "vararg": false
+    },
+    {
+      "arguments": [
+        {
+          "name": "class",
+          "type": "StringName"
+        },
+        {
+          "name": "method",
+          "type": "StringName"
+        },
+        {
+          "default": false,
+          "name": "no_inheritance",
+          "type": "bool"
+        }
+      ],
+      "class": "ClassDB",
+      "method": "class_has_method",
+      "method_hash": 3860701026,
+      "return_type": "bool",
+      "rpc": "godot.class_has_method",
+      "singleton": "ClassDB",
+      "static": false,
+      "vararg": false
+    },
+    {
+      "arguments": [
+        {
+          "name": "class",
+          "type": "StringName"
+        },
+        {
+          "name": "signal",
+          "type": "StringName"
+        }
+      ],
+      "class": "ClassDB",
+      "method": "class_has_signal",
+      "method_hash": 471820014,
+      "return_type": "bool",
+      "rpc": "godot.class_has_signal",
+      "singleton": "ClassDB",
+      "static": false,
+      "vararg": false
+    },
+    {
+      "arguments": [],
+      "class": "Engine",
+      "method": "get_version_info",
+      "method_hash": 3102165223,
+      "return_type": "Dictionary",
+      "rpc": "godot.engine_version",
+      "singleton": "Engine",
+      "static": false,
+      "vararg": false
+    },
+    {
+      "arguments": [
+        {
+          "name": "unix_time_val",
+          "type": "int"
+        },
+        {
+          "default": false,
+          "name": "use_space",
+          "type": "bool"
+        }
+      ],
+      "class": "Time",
+      "method": "get_datetime_string_from_unix_time",
+      "method_hash": 2311239925,
+      "return_type": "String",
+      "rpc": "godot.format_unix_time",
+      "singleton": "Time",
+      "static": false,
+      "vararg": false
+    },
+    {
+      "arguments": [
+        {
+          "name": "class",
+          "type": "StringName"
+        }
+      ],
+      "class": "ClassDB",
+      "method": "get_parent_class",
+      "method_hash": 1965194235,
+      "return_type": "StringName",
+      "rpc": "godot.get_parent_class",
+      "singleton": "ClassDB",
+      "static": false,
+      "vararg": false
+    },
+    {
+      "arguments": [
+        {
+          "name": "class",
+          "type": "StringName"
+        },
+        {
+          "name": "inherits",
+          "type": "StringName"
+        }
+      ],
+      "class": "ClassDB",
+      "method": "is_parent_class",
+      "method_hash": 471820014,
+      "return_type": "bool",
+      "rpc": "godot.is_parent_class",
+      "singleton": "ClassDB",
+      "static": false,
+      "vararg": false
+    },
+    {
+      "arguments": [],
+      "class": "Engine",
+      "method": "get_physics_ticks_per_second",
+      "method_hash": 3905245786,
+      "return_type": "int",
+      "rpc": "godot.physics_rate",
+      "singleton": "Engine",
+      "static": false,
+      "vararg": false
+    },
+    {
+      "arguments": [],
+      "class": "Engine",
+      "method": "get_time_scale",
+      "method_hash": 191475506,
+      "return_type": "float",
+      "rpc": "godot.time_scale",
+      "singleton": "Engine",
+      "static": false,
+      "vararg": false
+    }
+  ],
+  "policy_sha256": "bfc2a96c3ca1311a2273d517c12d6dbbbe8827b02cfa136a3c9a9e23beb62d64",
+  "schema_version": 1
+}

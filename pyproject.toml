@@ -78,6 +78,7 @@ skip = [
 ignore-words-list = [
 	"breaked",
 	"cancelled",
+	"cancelling",
 	"checkin",
 	"colour",
 	"curvelinear",

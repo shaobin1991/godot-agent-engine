@@ -1,3 +1,7 @@
+# Godot Agent Engine
+
+See the [fork contribution guide](agent/docs/contributing.md) or [简体中文指南](agent/docs/contributing.zh.md) for changes to this project. The guidelines below apply to upstream Godot.
+
 # Contributors guidelines
 
 This document summarizes the most important points for people interested in

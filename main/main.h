@@ -78,6 +78,7 @@ public:
 	static int start();
 
 	static bool iteration();
+	static int get_fixed_fps();
 	static void force_redraw();
 
 	static bool is_iterating();

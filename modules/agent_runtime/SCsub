@@ -1,0 +1,24 @@
+#!/usr/bin/env python
+from misc.utility.scons_hints import *
+
+import os
+import sys
+from pathlib import Path
+
+Import("env")
+Import("env_modules")
+
+env_agent = env_modules.Clone()
+bindings = env_agent.CommandNoCache(
+    ["generated/allowlist.gen.h", "generated/bindings.gen.h"],
+    ["#agent/tools/generate_bindings.py", "#agent/api/allowlist.json", "#agent/api/generated-api.json"],
+    [[sys.executable, "$SOURCE"] + (["--bootstrap"] if os.environ.get("GODOT_AGENT_BOOTSTRAP") == "1" else [])],
+)
+module_obj = []
+sources = [str(p) for p in Path(Dir(".").abspath).glob("*.cpp") if not p.name.endswith(("_windows.cpp", "_posix.cpp"))]
+suffix = "windows" if env["platform"] == "windows" else "posix"
+sources += [str(p) for p in Path(Dir(".").abspath).glob("*_" + suffix + ".cpp")]
+sources.sort()
+env_agent.add_source_files(module_obj, sources)
+env_agent.Depends(module_obj, bindings)
+env.modules_sources += module_obj
